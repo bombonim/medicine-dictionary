@@ -514,7 +514,7 @@ function updateCount() { $('#cmp-count').textContent = `${$('#cmp-text').value.l
 function renderCmpPhotos() {
   const strip = $('#cmp-photos');
   $$('.photo-tile', strip).forEach(t => t.remove());
-  const add = $('.photo-add-group', strip);
+  const add = $('.photo-add', strip);
   cmp.photos.forEach((ph, i) => {
     strip.insertBefore(h('div', { class: 'photo-tile' + (ph.loading ? ' loading' : '') },
       ph.thumb || ph.blob ? h('img', { src: blobURL(ph.thumb || ph.blob), alt: '' }) : null,
@@ -592,7 +592,6 @@ async function onPickPhotos(e) {
   }
 }
 $('#cmp-file').addEventListener('change', onPickPhotos);
-$('#cmp-camera').addEventListener('change', onPickPhotos);
 $('#cmp-text').addEventListener('input', () => { cmp.dirty = true; updateCount(); });
 $('#cmp-date').addEventListener('change', () => { cmp.dirty = true; renderSuggestions(); });
 const tagInput = $('#cmp-tag-input');
@@ -668,13 +667,6 @@ async function loadPosts() {
   renderView();
 }
 history.replaceState({ root: true }, '');
-// 카카오톡 안에서 열면 사진 선택 창에 갤러리가 안 뜨는 경우가 있어 → 기본 브라우저로 열기 안내
-if (/KAKAOTALK/i.test(navigator.userAgent)) {
-  const bar = h('div', { class: 'inapp-bar' },
-    h('span', {}, '카카오톡 안에서는 갤러리가 안 열릴 수 있어요'),
-    h('button', { onclick: () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); } }, '브라우저로 열기'));
-  document.body.prepend(bar);
-}
 loadPosts().catch(err => {
   console.error(err);
   $('#feed').replaceChildren(emptyState('저장소를 열 수 없어요', '사생활 보호(시크릿) 모드에서는 기록을 저장할 수 없어요.', false));
