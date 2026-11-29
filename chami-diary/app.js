@@ -680,5 +680,16 @@ loadPosts().catch(err => {
   $('#feed').replaceChildren(emptyState('저장소를 열 수 없어요', '사생활 보호(시크릿) 모드에서는 기록을 저장할 수 없어요.', false));
 });
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    // 작성 중인 글이 있으면 날리지 않도록 새로고침을 미룸
+    if (cmp.dirty || sheetStack.length) { toast('새 버전이 있어요. 앱을 다시 열면 적용돼요'); return; }
+    reloaded = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+    .then(reg => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); }); })
+    .catch(() => {});
 }

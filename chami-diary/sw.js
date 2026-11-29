@@ -1,5 +1,5 @@
 // 오프라인에서도 열리도록 앱 파일과 인식 모델을 캐시
-const VERSION = 'chami-v5';
+const VERSION = 'chami-v6';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'analyze.js', 'health.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const RUNTIME = 'chami-runtime';
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     // 앱 파일: 네트워크 우선, 실패하면 캐시
-    e.respondWith(fetch(req).then(res => {
+    e.respondWith(fetch(new Request(req, { cache: 'no-cache' })).then(res => {
       const copy = res.clone();
       caches.open(VERSION).then(c => c.put(req, copy));
       return res;
