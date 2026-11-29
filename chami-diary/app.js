@@ -60,6 +60,7 @@ const ICON = {
 /* ---------- 상태 ---------- */
 const state = {
   posts: [],
+  health: [],
   view: 'home',
   scroll: {},
   calMonth: (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })(),
@@ -109,6 +110,7 @@ async function processFile(file) {
 const sheetStack = [];
 function openSheet(el) {
   el.hidden = false;
+  el.style.zIndex = 50 + sheetStack.length;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
   sheetStack.push(el);
   document.body.classList.add('locked');
@@ -150,13 +152,14 @@ function actionSheet(title, actions) {
 }
 
 /* ---------- 탭 ---------- */
-const TITLES = { home: '참이의 하루', search: '태그 검색', calendar: '캘린더', more: '더보기' };
+const TITLES = { home: '참이의 하루', search: '태그 검색', calendar: '캘린더', health: '건강 관리', more: '더보기' };
 function setView(v, { keepScroll = true } = {}) {
   state.scroll[state.view] = window.scrollY;
   state.view = v;
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   $$('.tab[data-view]').forEach(t => t.classList.toggle('active', t.dataset.view === v));
   $('#title').textContent = TITLES[v];
+  $('#btn-settings').classList.toggle('active', v === 'more');
   renderView();
   window.scrollTo(0, keepScroll ? state.scroll[v] || 0 : 0);
 }
@@ -166,12 +169,14 @@ function renderView() {
   if (v === 'home') renderFeed();
   else if (v === 'search') renderSearch();
   else if (v === 'calendar') renderCalendar();
+  else if (v === 'health') renderHealth();
   else if (v === 'more') renderMore();
 }
 $$('.tab[data-view]').forEach(t => t.addEventListener('click', () => {
   if (t.dataset.view === state.view) window.scrollTo({ top: 0, behavior: 'smooth' });
   else setView(t.dataset.view);
 }));
+$('#btn-settings').addEventListener('click', () => setView(state.view === 'more' ? 'home' : 'more'));
 $('#tab-add').addEventListener('click', () => openComposer({ date: state.view === 'calendar' ? state.calSelected : todayStr() }));
 
 /* ---------- 게시물 카드 ---------- */
@@ -357,12 +362,13 @@ function renderCalendar() {
     const dow = (first + d - 1) % 7;
     cells.push(h('button', {
       class: ['cal-cell', posts.length && 'has', ds === today && 'today', ds === state.calSelected && 'selected', dow === 0 && 'sun', dow === 6 && 'sat'].filter(Boolean).join(' '),
-      'data-date': ds, 'aria-label': `${mo + 1}월 ${d}일${posts.length ? `, 기록 ${posts.length}개` : ''}`,
+      'data-date': ds, 'aria-label': `${mo + 1}월 ${d}일${posts.length ? `, 기록 ${posts.length}개` : ''}${healthCalLabel(ds)}`,
       onclick: () => selectDay(ds),
     },
       bg ? h('span', { class: 'cal-bg', style: `background-image:url("${blobURL(bg.thumb || bg.blob)}")` }) : null,
       h('span', { class: 'cal-num' }, d),
-      posts.length > 1 ? h('span', { class: 'cal-badge' }, posts.length) : null));
+      posts.length > 1 ? h('span', { class: 'cal-badge' }, posts.length) : null,
+      healthCalMarks(ds)));
   }
   $('#cal-grid').replaceChildren(...cells);
   renderCalDay();
@@ -377,9 +383,10 @@ function renderCalDay() {
   const rel = relDay(ds);
   $('#cal-day-title').textContent = fmtDate(ds) + (rel ? ` · ${rel}` : '');
   const posts = postsOn(ds);
-  $('#cal-day-posts').replaceChildren(...(posts.length
+  const health = healthDayBlock(ds);
+  $('#cal-day-posts').replaceChildren(...[health, ...(posts.length
     ? posts.map(p => postCard(p))
-    : [h('p', { class: 'muted center pad' }, '이 날의 기록이 없어요')]));
+    : [h('p', { class: 'muted center pad' }, health ? '이 날의 사진 기록은 없어요' : '이 날의 기록이 없어요')])].filter(Boolean));
 }
 function shiftMonth(n) {
   const m = state.calMonth;
@@ -429,13 +436,13 @@ function renderMore() {
 const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
 const dataURLToBlob = async u => (await fetch(u)).blob();
 $('#btn-export').addEventListener('click', async () => {
-  if (!state.posts.length) return toast('내보낼 기록이 없어요');
+  if (!state.posts.length && !state.health.length) return toast('내보낼 기록이 없어요');
   toast('백업 파일을 만드는 중…');
   const posts = [];
   for (const p of state.posts) {
     posts.push({ ...p, photos: await Promise.all(p.photos.map(async ph => ({ blob: await blobToDataURL(ph.blob), thumb: ph.thumb ? await blobToDataURL(ph.thumb) : null }))) });
   }
-  const json = JSON.stringify({ app: 'chami-diary', version: 1, exportedAt: new Date().toISOString(), posts });
+  const json = JSON.stringify({ app: 'chami-diary', version: 2, exportedAt: new Date().toISOString(), posts, health: state.health });
   const name = `참이의하루-백업-${todayStr()}.json`;
   const file = new File([json], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] }) && /android|iphone|ipad/i.test(navigator.userAgent)) {
@@ -452,13 +459,15 @@ $('#import-file').addEventListener('change', async e => {
   try {
     const data = JSON.parse(await f.text());
     if (data.app !== 'chami-diary' || !Array.isArray(data.posts)) throw new Error('형식 오류');
-    if (!confirm(`기록 ${data.posts.length}개를 불러올까요? 같은 기록은 덮어써요.`)) return;
+    const health = Array.isArray(data.health) ? data.health : [];
+    if (!confirm(`사진 기록 ${data.posts.length}개${health.length ? `, 건강 기록 ${health.length}개` : ''}를 불러올까요? 같은 기록은 덮어써요.`)) return;
+    for (const r of health) if (r && r.id && r.kind) await DB.health.put(r);
     for (const p of data.posts) {
       const post = { ...p, tags: p.tags || [], photos: await Promise.all((p.photos || []).map(async ph => ({ blob: await dataURLToBlob(ph.blob), thumb: ph.thumb ? await dataURLToBlob(ph.thumb) : null }))) };
       await DB.put(post);
     }
     await loadPosts();
-    toast(`기록 ${data.posts.length}개를 불러왔어요`);
+    toast('백업을 불러왔어요');
   } catch (err) {
     console.error(err);
     toast('백업 파일을 읽지 못했어요');
@@ -645,7 +654,9 @@ $('#cmp-save').addEventListener('click', async () => {
 
 /* ---------- 시작 ---------- */
 async function loadPosts() {
-  state.posts = (await DB.all()).map(p => ({ ...p, tags: p.tags || [], photos: p.photos || [] }));
+  const [posts, health] = await Promise.all([DB.all(), DB.health.all()]);
+  state.posts = posts.map(p => ({ ...p, tags: p.tags || [], photos: p.photos || [] }));
+  state.health = health;
   sortPosts();
   state.calBg.clear();
   renderView();
