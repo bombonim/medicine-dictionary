@@ -20,3 +20,15 @@
 
 ## 단축키
 `/` 검색 · `Esc` 처음 화면
+
+## 웹 ↔ 앱 동기화 (공유 주소)
+- 공유 주소: https://claude.ai/artifact/3dxw3rrgSeQcfue8V8paTg
+- **소유자 계정으로 로그인**해서 열면 ⚙️ 설정이 보이고, 수정 후 위쪽 **[모든 기기에 반영]**을 누르면
+  페이지가 새 버전으로 저장되어 병원 PC·폰 앱 등 모든 화면이 같은 내용을 봅니다.
+- 로그인하지 않은 화면(병원 PC 북마크, 폰 앱)은 **보기 전용**입니다.
+- `index.html` 파일을 직접 열면 예전처럼 그 브라우저에만 저장되는 독립 버전으로 동작합니다.
+
+## 안드로이드 앱 (APK)
+- `vet-phone/app/` : 공유 주소를 띄우는 앱 (Flutter WebView)
+- GitHub → Actions → **Build 전화응대 도우미 APK** → 완료된 실행의 Artifacts에서 `vet-phone-apk` 다운로드
+  → ZIP 안의 `app-release.apk`를 폰에 설치 (출처를 알 수 없는 앱 설치 허용 필요)

@@ -1,0 +1,57 @@
+name: Build 전화응대 도우미 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - claude/vet-clinic-phone-app-7atxg5
+    paths:
+      - 'vet-phone/app/**'
+      - '.github/workflows/build-vet-phone-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vet-phone/app
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Create Android project
+        run: flutter create --platforms=android --project-name vet_phone --org com.vetphone .
+
+      - name: Install dependencies
+        run: |
+          flutter pub add webview_flutter webview_flutter_android url_launcher
+          flutter pub get
+
+      - name: Android settings (internet, app name)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
+          sed -i 's#android:label="vet_phone"#android:label="전화응대 도우미"#' $M
+          cat $M
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vet-phone-apk
+          path: vet-phone/app/build/app/outputs/flutter-apk/app-release.apk

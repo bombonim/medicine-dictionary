@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>전화응대 도우미</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<style>
+<title id="apptitle">전화응대 도우미</title>
+<meta id="appmeta" name="claude:viewport-fit-sides" content="cover">
+<style id="appstyle">
 :root{
   --bg:#f5f7f8; --card:#fff; --ink:#1d2a30; --muted:#66757c; --line:#dde4e7;
   --accent:#0f8b7d; --accent-soft:#e2f4f1; --warn:#b45309; --warn-soft:#fff4e0;
@@ -131,21 +131,26 @@ textarea#bk{width:100%;min-height:120px;font:12px/1.4 monospace;padding:8px;bord
   .mbar{display:flex}
   .toast{bottom:96px}
 }
+.dirtybar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--warn-soft);color:var(--warn);
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));font-size:14px;border-bottom:1px solid var(--line)}
+.notice{background:var(--accent-soft);border-radius:10px;padding:12px 14px;font-size:14px;margin-bottom:8px}
 kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:12px}
 </style>
 </head>
 <body>
-<header>
+<header id="apphdr">
   <a class="logo" href="#/">🐾 전화응대 도우미</a>
   <div class="search"><input id="q" type="search" placeholder="검색 (예: 동물등록, 발치, ㅈㅅㅎ)" autocomplete="off"></div>
-  <a class="btn sm" href="#/config">⚙️ 설정</a>
+  <a class="btn sm" id="cfgBtn" href="#/config" hidden>⚙️ 설정</a>
 </header>
+<div class="dirtybar" id="dirtybar" hidden></div>
 <main id="view"></main>
 <button type="button" class="mbar" id="mbar" hidden></button>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal" hidden><div class="box"><div id="mMsg"></div><div class="row"><button class="btn" id="mNo">취소</button><button class="btn pri" id="mYes">확인</button></div></div></div>
 
-<script>
+<script id="seed" type="application/json">null</script>
+<script id="app">
 'use strict';
 const KEY = 'vetPhone.data.v1';
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -428,16 +433,84 @@ function normalize(d){
   }
   return d;
 }
+/* ---------- 동기화 ----------
+ * 파일로 열면(local): 이 브라우저에만 저장, 누구나 수정.
+ * 공유 주소(claude.ai)로 열면: 페이지 안의 데이터(SEED)를 모두가 봄.
+ *   소유자(writer)만 수정 → [모든 기기에 반영]으로 페이지를 새 버전으로 저장.
+ *   그 외(reader)는 보기 전용.
+ */
+const HOSTED = !!(window.claude && typeof window.claude.use === 'function');
+let mode = HOSTED ? 'reader' : 'local';
+const SEED = (()=>{ try { return JSON.parse($('#seed').textContent); } catch { return null; } })();
+// 다시 저장할 때 쓸 페이지 원본 (화면을 그리기 전에 잡아둠)
+const SHELL = ['apptitle','appmeta','appstyle','apphdr','dirtybar','view','mbar','toast','modal'].map(id=>document.getElementById(id).outerHTML).join('\n');
+const APP_SRC = document.getElementById('app').textContent;
+const SKELETON = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>';
+function buildDoc(d){
+  const seed = JSON.stringify(d).replace(/</g,'\\u003c');
+  return SKELETON + '\n' + SHELL + '\n<script id="seed" type="application/json">' + seed + '</scr'+'ipt>\n<script id="app">' + APP_SRC + '</scr'+'ipt>\n</body></html>';
+}
+function readLocal(){ try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch { return null; } }
 function load(){
-  try { const s = localStorage.getItem(KEY); if(s) return normalize(JSON.parse(s)); } catch(e){ console.warn(e); }
+  const local = readLocal();
+  try {
+    if(SEED){
+      // 소유자가 아직 반영 안 한 수정 중이면 그걸 이어서 보여줌
+      if(local && local.dirty && (local.rev||0) === (SEED.rev||0)) return normalize(local);
+      return normalize(JSON.parse(JSON.stringify(SEED)));
+    }
+    if(local) return normalize(local);
+  } catch(e){ console.warn(e); }
   return defaults();
 }
 let saveTimer;
-function save(){
+function save(edit=true){
+  if(mode==='reader') return;
+  if(edit){ data.dirty = true; if(SEED) data.rev = SEED.rev||0; }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(()=>{ try{ localStorage.setItem(KEY, JSON.stringify(data)); }catch(e){ tell('저장 실패: '+e.message); } }, 150);
+  updateDirtyBar();
 }
-let data = load(); save();
+let data = load(); if(!HOSTED) save(false);
+
+function updateDirtyBar(){
+  const bar = $('#dirtybar');
+  const show = mode==='writer' && data.dirty;
+  bar.hidden = !show;
+  if(show && !bar.dataset.busy) bar.innerHTML = `<span>✏️ 수정한 내용이 아직 병원 PC·폰 앱에 반영되지 않았어요.</span><button class="btn pri sm" id="pubBtn">모든 기기에 반영</button>`;
+  const b = $('#pubBtn'); if(b) b.onclick = publishAll;
+}
+async function publishAll(){
+  const art = await window.claude.use('artifact');
+  if(!art){ tell('이 화면에서는 반영할 수 없어요. claude.ai에서 소유자 계정으로 열어주세요.'); return; }
+  clearTimeout(saveTimer);
+  const before = JSON.stringify(data);
+  const next = {...data, rev:(data.rev||0)+1, dirty:false};
+  const bar = $('#dirtybar'); bar.dataset.busy = '1'; bar.innerHTML = '<span>반영하는 중이에요… 잠시 후 새로고침됩니다.</span>';
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {}
+  const attempt = () => art.publish(buildDoc(next));
+  try {
+    try { await attempt(); }
+    catch(e){ if(e && e.code==='upstream_error'){ await new Promise(r=>setTimeout(r, 1500 + Math.random()*1500)); await attempt(); } else throw e; }
+    // 성공하면 화면이 새 버전으로 다시 열림
+  } catch(e){
+    try { localStorage.setItem(KEY, before); } catch {}
+    delete bar.dataset.busy;
+    const code = e && e.code;
+    if(code==='conflict'){ toast('다른 곳에서 먼저 저장되어 새로 불러옵니다'); return; }
+    if(['not_writer','not_granted','consent_required','capability_disabled','capability_removed','not_declared'].includes(code)){
+      setMode('reader'); tell('이 화면은 보기 전용이에요. 수정은 claude.ai에 로그인한 소유자 계정에서 할 수 있어요.'); return;
+    }
+    updateDirtyBar();
+    tell(code==='rate_limited' ? '너무 자주 반영했어요. 1분쯤 뒤에 다시 눌러주세요.' : code==='too_large' ? '데이터가 너무 커서 반영하지 못했어요.' : '반영하지 못했어요. 잠시 후 다시 눌러주세요.');
+  }
+}
+function setMode(m){
+  mode = m;
+  $('#cfgBtn').hidden = (mode==='reader');
+  updateDirtyBar();
+  route();
+}
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1600); }
 function ask(msg, okOnly=false){
@@ -529,6 +602,7 @@ function route(){
   if(a==='svc' && b) return renderService(b);
   if(a==='note' && b) return renderNote(b);
   if(a==='search') return renderSearch(decodeURIComponent(b||''));
+  if(a==='config' && mode==='reader') return renderHome();
   if(a==='config' && b==='svc' && c) return renderEditService(c);
   if(a==='config' && b==='note' && c) return renderEditNote(c);
   if(a==='config') return renderSettings();
@@ -551,7 +625,7 @@ function noteCard(n, q=''){
   return `<div class="card note"><h3>${q?highlight(n.title,q):esc(n.title)}</h3>
     <div style="margin-bottom:6px">${n.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
     <p>${priceRows(linkify(q?highlight(n.content,q):esc(n.content)))}</p>
-    <div class="row" style="margin-top:10px"><button class="btn sm" data-copy="${esc(n.id)}">복사</button><a class="btn sm" href="#/config/note/${n.id}">수정</a></div></div>`;
+    <div class="row" style="margin-top:10px"><button class="btn sm" data-copy="${esc(n.id)}">복사</button>${mode!=='reader'?`<a class="btn sm" href="#/config/note/${n.id}">수정</a>`:''}</div></div>`;
 }
 view.addEventListener('click', e=>{
   const c = e.target.closest('[data-copy]');
@@ -573,7 +647,7 @@ function renderHome(){
     </div>
     ${others.length?`<h2>📚 안내문</h2><div class="row">${others.map(n=>`<a class="btn" href="#/note/${n.id}">${esc(n.title)}</a>`).join('')}</div>`:''}
     ${pinned.length?`<h2>📌 자주 묻는 안내</h2><div class="notes">${pinned.map(n=>noteCard(n)).join('')}</div>`:''}
-    <p class="muted kbdhint" style="margin-top:28px;font-size:14px">⌨️ <kbd>/</kbd> 검색 · <kbd>Esc</kbd> 처음으로 · 가격과 안내문은 ⚙️ 설정에서 수정</p>`;
+    <p class="muted kbdhint" style="margin-top:28px;font-size:14px">⌨️ <kbd>/</kbd> 검색 · <kbd>Esc</kbd> 처음으로${mode!=='reader'?' · 가격과 안내문은 ⚙️ 설정에서 수정':''}</p>`;
 }
 function fieldsLabel(s){
   const f=s.fields, p=[];
@@ -638,7 +712,7 @@ function renderService(id){
         r.lines.length ? `<div class="total">${won(r.total)}</div>
           <table class="lines">${r.lines.map(l=>`<tr><td>${esc(l.label)}<span class="cond">${esc(l.cond)}</span></td><td>${won(l.price)}</td></tr>`).join('')}</table>
           <div class="row" style="margin-top:12px"><button class="btn sm" id="copySum">내역 복사</button></div>`
-        : `<div class="hint">이 조건에 맞는 가격이 없습니다. <a href="#/config/svc/${svc.id}">설정에서 추가</a></div>`}
+        : `<div class="hint">이 조건에 맞는 가격이 없습니다.${mode!=='reader'?` <a href="#/config/svc/${svc.id}">설정에서 추가</a>`:' 상담으로 안내해 주세요.'}</div>`}
       ${svc.notes?`<div class="memo">📝 ${esc(svc.notes)}</div>`:''}`;
     const cs = $('#copySum'); if(cs) cs.onclick = () => copyText(summary());
     const mb = $('#mbar');
@@ -685,7 +759,7 @@ function updateSearch(q){
   box.innerHTML = `
     ${svcs.length?`<h2>가격 계산</h2><div class="grid">${svcs.map(s=>`<a class="tile" href="#/svc/${s.id}" style="text-decoration:none;color:inherit"><span class="ic">${esc(s.icon||'📋')}</span><b>${highlight(s.name,q)}</b><small>${esc(fieldsLabel(s))}</small></a>`).join('')}</div>`:''}
     <h2>안내문 ${notes.length}개</h2>
-    ${notes.length?`<div class="notes">${notes.map(n=>noteCard(n,q)).join('')}</div>`:`<p class="muted">검색 결과가 없습니다. <a href="#/config/note/new">새 안내문 추가</a></p>`}`;
+    ${notes.length?`<div class="notes">${notes.map(n=>noteCard(n,q)).join('')}</div>`:`<p class="muted">검색 결과가 없습니다.${mode!=='reader'?' <a href="#/config/note/new">새 안내문 추가</a>':''}</p>`}`;
 }
 $('#q').addEventListener('input', e=>{
   const q = e.target.value;
@@ -707,6 +781,7 @@ function renderSettings(){
   view.innerHTML = `
     <div class="back"><a class="btn sm" href="#/">← 처음으로</a></div>
     <h1>⚙️ 설정</h1>
+    ${mode==='writer'?`<div class="notice">여기서 고친 내용은 먼저 이 화면에만 저장돼요. 위쪽 <b>[모든 기기에 반영]</b>을 눌러야 병원 PC와 폰 앱에도 보여요.</div>`:''}
     <h2>가격 계산 항목</h2>
     <div class="card">${data.services.map((s,i)=>`
       <div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
@@ -892,7 +967,15 @@ function renderEditNote(id){
   if(!isNew) $('#nDel').onclick = async () => { if(await ask('삭제할까요?')){ data.notes = data.notes.filter(x=>x!==n); save(); location.hash='#/config'; } };
 }
 
+$('#cfgBtn').hidden = (mode==='reader');
 route();
+if(HOSTED){
+  (async () => {
+    const [art, user] = await Promise.all([window.claude.use('artifact'), window.claude.use('user')]);
+    const writer = !!art && ((await user?.canEdit()) ?? false);
+    if(writer){ if(!SEED) data.dirty = true; setMode('writer'); }
+  })().catch(e=>console.warn(e));
+}
 </script>
 </body>
 </html>
