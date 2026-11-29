@@ -432,7 +432,7 @@ function renderMore() {
     stat(state.posts.length, '기록'), stat(photos, '사진'), stat(days, '기록한 날'), stat(tagCounts().length, '태그'),
     firstDate ? h('p', { class: 'since' }, `${fmtDate(firstDate)}부터 기록 중`) : null].filter(Boolean));
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone || !!window.ChamiApp;
   $('#install-hint').textContent = standalone ? '' : ios
     ? 'iPhone: Safari 아래 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.'
     : '브라우저 메뉴의 "홈 화면에 추가" 또는 "앱 설치"로 앱처럼 쓸 수 있어요.';
@@ -448,6 +448,8 @@ $('#btn-export').addEventListener('click', async () => {
   }
   const json = JSON.stringify({ app: 'chami-diary', version: 2, exportedAt: new Date().toISOString(), posts, health: state.health });
   const name = `참이의하루-백업-${todayStr()}.json`;
+  // 안드로이드 앱 안에서는 앱에 넘겨서 저장(공유 창)
+  if (window.ChamiApp && window.ChamiApp.postMessage) { window.ChamiApp.postMessage('backup:' + name + '\n' + json); return; }
   const file = new File([json], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] }) && /android|iphone|ipad/i.test(navigator.userAgent)) {
     try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
