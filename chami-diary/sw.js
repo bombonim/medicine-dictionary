@@ -1,5 +1,5 @@
 // 오프라인에서도 열리도록 앱 파일과 인식 모델을 캐시
-const VERSION = 'chami-v4';
+const VERSION = 'chami-v5';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'analyze.js', 'health.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const RUNTIME = 'chami-runtime';

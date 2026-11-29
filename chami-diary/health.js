@@ -72,7 +72,7 @@ function renderHealth() {
   $$('#health-seg button').forEach(b => b.classList.toggle('active', b.dataset.seg === hs.seg));
   const body = $('#health-body');
   const fn = { weight: renderWeight, snack: renderSnack, condition: renderCondition, vaccine: renderVaccine }[hs.seg];
-  body.replaceChildren(...fn());
+  body.replaceChildren(...fn().filter(Boolean));
   if (hs.seg === 'weight') drawWeightChart();
 }
 
@@ -293,7 +293,7 @@ function renderVaxDetail(type) {
   $('#vd-title').textContent = v.name;
   const dd = next ? dday(next.date) : null;
   const sorted = [...recs].sort(byDateDesc);
-  $('#vd-body').replaceChildren(
+  $('#vd-body').replaceChildren(...[
     h('div', { class: 'vd-hero' },
       h('span', { class: 'vax-icon lg v-' + type, html: SYRINGE }),
       h('h2', {}, v.name, v.sub ? h('small', {}, v.sub) : null),
@@ -313,7 +313,7 @@ function renderVaxDetail(type) {
       return h('button', { class: 'h-item', onclick: () => vaxMenu(r) },
         h('span', { class: 'h-main' }, h('b', {}, fmtDate(r.date)), r.memo ? h('small', {}, r.memo) : null),
         h('span', { class: 'h-side' }, h('span', { class: 'tag-st ' + (r.status === 'done' ? 'done' : late ? 'late' : 'sched') }, r.status === 'done' ? '완료' : late ? '지남' : '예정')));
-    })) : emptyNote('아직 기록이 없어요'));
+    })) : emptyNote('아직 기록이 없어요')].filter(Boolean));
 }
 function vaxMenu(r) {
   const extra = r.status === 'scheduled' ? [{ label: '접종 완료로 표시', run: () => openHealthForm('vaccine', r, { status: 'done', date: r.date > todayStr() ? todayStr() : r.date }) }] : [];

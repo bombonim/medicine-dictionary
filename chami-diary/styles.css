@@ -303,6 +303,9 @@ main { padding: 0 16px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+.inapp-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(var(--safe-t) + 8px) 16px 8px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600; }
+.inapp-bar button { flex-shrink: 0; background: var(--accent); color: var(--accent-ink); font-weight: 800; padding: 6px 12px; border-radius: 999px; font-size: 13px; }
+
 /* 상단 메뉴 버튼 */
 .topbar-btn { margin-left: auto; align-self: center; margin-right: -8px; }
 .topbar-btn.active { background: var(--surface-2); color: var(--ink); }

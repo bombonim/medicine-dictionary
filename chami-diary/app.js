@@ -428,9 +428,9 @@ function renderMore() {
   const days = new Set(state.posts.map(p => p.date)).size;
   const firstDate = state.posts.length ? state.posts[state.posts.length - 1].date : null;
   const stat = (n, label) => h('div', { class: 'stat' }, h('strong', {}, n), h('span', {}, label));
-  $('#stats').replaceChildren(
+  $('#stats').replaceChildren(...[
     stat(state.posts.length, '기록'), stat(photos, '사진'), stat(days, '기록한 날'), stat(tagCounts().length, '태그'),
-    firstDate ? h('p', { class: 'since' }, `${fmtDate(firstDate)}부터 기록 중`) : null);
+    firstDate ? h('p', { class: 'since' }, `${fmtDate(firstDate)}부터 기록 중`) : null].filter(Boolean));
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   $('#install-hint').textContent = standalone ? '' : ios
@@ -668,6 +668,13 @@ async function loadPosts() {
   renderView();
 }
 history.replaceState({ root: true }, '');
+// 카카오톡 안에서 열면 사진 선택 창에 갤러리가 안 뜨는 경우가 있어 → 기본 브라우저로 열기 안내
+if (/KAKAOTALK/i.test(navigator.userAgent)) {
+  const bar = h('div', { class: 'inapp-bar' },
+    h('span', {}, '카카오톡 안에서는 갤러리가 안 열릴 수 있어요'),
+    h('button', { onclick: () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); } }, '브라우저로 열기'));
+  document.body.prepend(bar);
+}
 loadPosts().catch(err => {
   console.error(err);
   $('#feed').replaceChildren(emptyState('저장소를 열 수 없어요', '사생활 보호(시크릿) 모드에서는 기록을 저장할 수 없어요.', false));
