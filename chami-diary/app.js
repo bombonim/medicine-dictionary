@@ -514,7 +514,7 @@ function updateCount() { $('#cmp-count').textContent = `${$('#cmp-text').value.l
 function renderCmpPhotos() {
   const strip = $('#cmp-photos');
   $$('.photo-tile', strip).forEach(t => t.remove());
-  const add = $('.photo-add', strip);
+  const add = $('.photo-add-group', strip);
   cmp.photos.forEach((ph, i) => {
     strip.insertBefore(h('div', { class: 'photo-tile' + (ph.loading ? ' loading' : '') },
       ph.thumb || ph.blob ? h('img', { src: blobURL(ph.thumb || ph.blob), alt: '' }) : null,
@@ -561,7 +561,7 @@ function renderSuggestions() {
       k === 'ai' || k === 'similar' ? h('span', { html: ICON.spark }) : null, '#' + t);
   }));
 }
-$('#cmp-file').addEventListener('change', async e => {
+async function onPickPhotos(e) {
   const files = [...e.target.files].slice(0, 10 - cmp.photos.length);
   e.target.value = '';
   if (!files.length) return;
@@ -590,7 +590,9 @@ $('#cmp-file').addEventListener('change', async e => {
       renderSuggestions();
     }
   }
-});
+}
+$('#cmp-file').addEventListener('change', onPickPhotos);
+$('#cmp-camera').addEventListener('change', onPickPhotos);
 $('#cmp-text').addEventListener('input', () => { cmp.dirty = true; updateCount(); });
 $('#cmp-date').addEventListener('change', () => { cmp.dirty = true; renderSuggestions(); });
 const tagInput = $('#cmp-tag-input');

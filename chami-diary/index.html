@@ -131,11 +131,19 @@
     </div>
     <div class="sheet-body">
       <div id="cmp-photos" class="photo-strip">
-        <label class="photo-add">
-          <svg viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
-          <span>사진 추가</span>
-          <input type="file" id="cmp-file" accept="image/*" multiple hidden>
-        </label>
+        <div class="photo-add-group">
+          <!-- 갤러리: 이미지 형식을 콕 집어 지정하면 Android에서 카메라 선택 없이 갤러리(사진 선택기)가 바로 열림 -->
+          <label class="photo-add">
+            <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 15.5l-4.5-4.5-8.5 8.5"/></svg>
+            <span>갤러리</span>
+            <input type="file" id="cmp-file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif" multiple hidden>
+          </label>
+          <label class="photo-add cam">
+            <svg viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            <span>카메라</span>
+            <input type="file" id="cmp-camera" accept="image/*" capture="environment" hidden>
+          </label>
+        </div>
       </div>
 
       <label class="field">
