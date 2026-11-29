@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <title>참이의 하루</title>
+  <meta name="description" content="참이의 하루를 사진과 태그로 기록하는 앱">
+  <meta name="theme-color" content="#fff8f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1814" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="참이의 하루">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <h1 id="title">참이의 하루</h1>
+      <span id="subtitle" class="topbar-sub"></span>
+    </header>
+
+    <main>
+      <!-- 홈: 날짜별 피드 -->
+      <section id="view-home" class="view active" aria-label="홈">
+        <div id="feed"></div>
+      </section>
+
+      <!-- 검색: 태그 -->
+      <section id="view-search" class="view" aria-label="태그 검색">
+        <div class="search-box">
+          <span class="hash">#</span>
+          <input id="tag-search" type="search" placeholder="태그로 검색" autocomplete="off" enterkeyhint="search">
+        </div>
+        <div id="search-selected" class="chips"></div>
+        <div id="search-suggest" class="chips suggest"></div>
+        <div id="search-cloud-wrap">
+          <h2 class="section-title">모든 태그</h2>
+          <div id="tag-cloud" class="chips"></div>
+        </div>
+        <div id="search-results"></div>
+      </section>
+
+      <!-- 캘린더 -->
+      <section id="view-calendar" class="view" aria-label="캘린더">
+        <div class="cal-head">
+          <button class="icon-btn" id="cal-prev" aria-label="이전 달">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <button id="cal-label" class="cal-label" aria-label="이번 달로"></button>
+          <button class="icon-btn" id="cal-next" aria-label="다음 달">
+            <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div class="cal-week"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+        <div id="cal-grid" class="cal-grid"></div>
+        <div class="cal-day-head">
+          <h2 id="cal-day-title" class="section-title"></h2>
+          <button id="cal-add" class="text-btn">+ 이 날 기록하기</button>
+        </div>
+        <div id="cal-day-posts"></div>
+      </section>
+
+      <!-- 더보기 -->
+      <section id="view-more" class="view" aria-label="더보기">
+        <div class="stats" id="stats"></div>
+        <div class="card list">
+          <button class="list-item" id="btn-export">
+            <span>백업 파일 내보내기</span><small>모든 사진과 기록을 파일 하나로 저장</small>
+          </button>
+          <label class="list-item">
+            <span>백업 파일 불러오기</span><small>내보낸 파일에서 기록 복원</small>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+          </label>
+          <button class="list-item" id="btn-install" hidden>
+            <span>홈 화면에 앱 설치</span><small>앱처럼 전체 화면으로 사용</small>
+          </button>
+        </div>
+        <p class="note">기록은 이 기기의 브라우저 안에만 저장돼요. 브라우저 데이터를 지우거나 기기를 바꾸기 전에는 꼭 백업 파일을 내보내 주세요.</p>
+        <p class="note" id="install-hint"></p>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="탭">
+      <button class="tab active" data-view="home">
+        <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>홈</span>
+      </button>
+      <button class="tab" data-view="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>검색</span>
+      </button>
+      <button class="tab add" id="tab-add" aria-label="기록하기">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="tab" data-view="calendar">
+        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>캘린더</span>
+      </button>
+      <button class="tab" data-view="more">
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg><span>더보기</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 글쓰기 시트 -->
+  <div id="composer" class="sheet" hidden>
+    <div class="sheet-bar">
+      <button class="text-btn" id="cmp-cancel">취소</button>
+      <strong id="cmp-title">새 기록</strong>
+      <button class="text-btn primary" id="cmp-save">저장</button>
+    </div>
+    <div class="sheet-body">
+      <div id="cmp-photos" class="photo-strip">
+        <label class="photo-add">
+          <svg viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span>사진 추가</span>
+          <input type="file" id="cmp-file" accept="image/*" multiple hidden>
+        </label>
+      </div>
+
+      <label class="field">
+        <span class="field-label">날짜</span>
+        <input type="date" id="cmp-date">
+      </label>
+
+      <label class="field">
+        <span class="field-label">오늘의 한 줄 <small id="cmp-count">0/300</small></span>
+        <textarea id="cmp-text" rows="3" maxlength="300" placeholder="참이는 오늘 무엇을 했나요?"></textarea>
+      </label>
+
+      <div class="field">
+        <span class="field-label">태그</span>
+        <div class="tag-input">
+          <div id="cmp-tags" class="chips"></div>
+          <input id="cmp-tag-input" type="text" placeholder="태그 입력 후 엔터" enterkeyhint="done" autocomplete="off">
+        </div>
+      </div>
+
+      <div id="cmp-suggest" class="suggest-box" hidden>
+        <div class="suggest-head">
+          <span>추천 태그</span>
+          <span id="cmp-analyzing" class="analyzing" hidden><i></i>사진 분석 중</span>
+        </div>
+        <div id="cmp-suggest-list" class="chips"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 상세 시트 -->
+  <div id="detail" class="sheet" hidden>
+    <div class="sheet-bar">
+      <button class="text-btn" id="dt-close">닫기</button>
+      <strong id="dt-title"></strong>
+      <span class="spacer"></span>
+    </div>
+    <div class="sheet-body" id="dt-body"></div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="db.js"></script>
+  <script src="analyze.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
