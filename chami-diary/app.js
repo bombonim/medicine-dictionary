@@ -67,6 +67,7 @@ const state = {
   calSelected: todayStr(),
   calBg: new Map(),
   searchTags: [],
+  postsLayout: (() => { try { return localStorage.getItem('chami-posts-layout') || 'grid'; } catch { return 'grid'; } })(),
 };
 
 function sortPosts() {
@@ -152,7 +153,7 @@ function actionSheet(title, actions) {
 }
 
 /* ---------- 탭 ---------- */
-const TITLES = { home: '참이의 하루', search: '태그 검색', calendar: '캘린더', health: '건강 관리', more: '더보기' };
+const TITLES = { home: '참이의 하루', posts: '게시물', calendar: '캘린더', health: '건강 관리', more: '더보기' };
 function setView(v, { keepScroll = true } = {}) {
   state.scroll[state.view] = window.scrollY;
   state.view = v;
@@ -167,7 +168,7 @@ function renderView() {
   const v = state.view;
   $('#subtitle').textContent = v === 'home' && state.posts.length ? `기록 ${state.posts.length}개` : '';
   if (v === 'home') renderFeed();
-  else if (v === 'search') renderSearch();
+  else if (v === 'posts') renderPosts();
   else if (v === 'calendar') renderCalendar();
   else if (v === 'health') renderHealth();
   else if (v === 'more') renderMore();
@@ -274,15 +275,15 @@ function searchByTag(tag) {
   }
   state.searchTags = [tag];
   $('#tag-search').value = '';
-  setView('search', { keepScroll: false });
+  setView('posts', { keepScroll: false });
 }
-function renderSearch() {
+function renderPosts() {
   const q = normTag($('#tag-search').value).toLowerCase();
   const counts = tagCounts();
   const sel = state.searchTags;
 
   $('#search-selected').replaceChildren(...sel.map(t =>
-    h('button', { class: 'chip selected', onclick: () => { state.searchTags = sel.filter(x => x !== t); renderSearch(); } },
+    h('button', { class: 'chip selected', onclick: () => { state.searchTags = sel.filter(x => x !== t); renderPosts(); } },
       '#' + t, h('span', { class: 'chip-x', html: ICON.x }))));
 
   const suggest = q ? counts.filter(([t]) => t.toLowerCase().includes(q) && !sel.includes(t)).slice(0, 12) : [];
@@ -290,22 +291,25 @@ function renderSearch() {
     ? [h('small', { class: 'muted' }, `'${q}' 태그가 없어요`)]
     : suggest.map(([t, n]) => h('button', { class: 'chip', onclick: () => addSearchTag(t) }, '#' + t, h('em', {}, n)))));
 
-  const showCloud = !sel.length && !q;
-  $('#search-cloud-wrap').hidden = !showCloud;
-  if (showCloud) {
-    const max = counts.length ? counts[0][1] : 1;
-    $('#tag-cloud').replaceChildren(...(counts.length
-      ? counts.map(([t, n]) => h('button', { class: 'chip' + (n / max > 0.6 ? ' big' : ''), onclick: () => addSearchTag(t) }, '#' + t, h('em', {}, n)))
-      : [h('small', { class: 'muted' }, '기록에 태그를 달면 여기에 모여요')]));
-  }
+  // 검색어가 없을 때: 자주 쓴 태그를 가로로 넘겨 볼 수 있게
+  const row = q ? [] : counts.filter(([t]) => !sel.includes(t)).slice(0, 30);
+  $('#tag-row').replaceChildren(...row.map(([t, n]) => h('button', { class: 'chip', onclick: () => addSearchTag(t) }, '#' + t, h('em', {}, n))));
 
-  const res = $('#search-results');
-  if (!sel.length) { res.replaceChildren(); return; }
-  const found = state.posts.filter(p => sel.every(t => p.tags.includes(t)));
-  res.replaceChildren(
-    h('h2', { class: 'section-title' }, `${found.length}개의 기록`),
-    found.length ? h('div', { class: 'grid' }, found.map(gridItem)) : h('p', { class: 'muted center' }, '모든 태그를 가진 기록이 없어요'));
+  const found = sel.length ? state.posts.filter(p => sel.every(t => p.tags.includes(t))) : state.posts;
+  $('#posts-count').textContent = sel.length ? `검색 결과 ${found.length}개` : `전체 게시물 ${found.length}개`;
+  $$('.layout-toggle button').forEach(b => b.classList.toggle('on', b.dataset.layout === state.postsLayout));
+  const res = $('#posts-results');
+  if (!state.posts.length) { res.replaceChildren(emptyState('아직 게시물이 없어요', '+ 버튼으로 참이의 첫 사진을 올려 보세요')); return; }
+  if (!found.length) { res.replaceChildren(h('p', { class: 'muted center pad' }, '선택한 태그를 모두 가진 게시물이 없어요')); return; }
+  res.replaceChildren(state.postsLayout === 'grid'
+    ? h('div', { class: 'grid' }, found.map(gridItem))
+    : h('div', {}, found.map(p => postCard(p, { showDate: true }))));
 }
+$$('.layout-toggle button').forEach(b => b.addEventListener('click', () => {
+  state.postsLayout = b.dataset.layout;
+  try { localStorage.setItem('chami-posts-layout', state.postsLayout); } catch {}
+  renderPosts();
+}));
 function gridItem(p) {
   const ph = p.photos[0];
   return h('button', { class: 'grid-item', onclick: () => openDetail(p), 'aria-label': fmtDate(p.date) },
@@ -316,9 +320,9 @@ function gridItem(p) {
 function addSearchTag(t) {
   if (!state.searchTags.includes(t)) state.searchTags.push(t);
   $('#tag-search').value = '';
-  renderSearch();
+  renderPosts();
 }
-$('#tag-search').addEventListener('input', renderSearch);
+$('#tag-search').addEventListener('input', renderPosts);
 $('#tag-search').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
   e.preventDefault();
@@ -647,7 +651,7 @@ $('#cmp-save').addEventListener('click', async () => {
     const d = parseDate(date);
     state.calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
   }
-  if (!prev && (state.view === 'more' || state.view === 'search')) setView('home', { keepScroll: false });
+  if (!prev && state.view === 'more') setView('home', { keepScroll: false });
   else renderView();
   toast(prev ? '수정했어요' : '기록했어요');
 });
