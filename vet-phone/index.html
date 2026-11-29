@@ -59,10 +59,10 @@ h2{font-size:17px;margin:24px 0 10px}
 @media (max-width:760px){.calc{grid-template-columns:1fr}}
 .field{margin-bottom:14px}
 .field>label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex-wrap:wrap}
-.seg button{border:0;background:var(--card);padding:10px 18px;cursor:pointer;border-right:1px solid var(--line)}
-.seg button:last-child{border-right:0}
-.seg button.on{background:var(--accent);color:#fff}
+.seg{display:flex;flex-wrap:wrap;gap:6px;max-width:560px}
+.seg button{flex:1 1 auto;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 16px;cursor:pointer;white-space:nowrap}
+.seg button:hover{border-color:var(--accent)}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .seg button.rec::after,.cmpcol.rec>b::after{content:' ⭐추천';font-size:.8em}
 .tip{font-size:13px;color:var(--muted)}
 .num{display:flex;align-items:center;gap:8px}
@@ -104,16 +104,44 @@ table.edit textarea{width:100%;min-width:240px;min-height:90px;padding:6px;borde
 .modal .box{background:var(--card);border-radius:var(--radius);padding:20px;max-width:420px;width:100%;white-space:pre-wrap}
 .modal .row{justify-content:flex-end;margin-top:16px}
 textarea#bk{width:100%;min-height:120px;font:12px/1.4 monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#result{scroll-margin-top:130px}
+.mbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.08);
+  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  align-items:center;justify-content:space-between;gap:12px;cursor:pointer;text-align:left;border-left:0;border-right:0;border-bottom:0;width:100%}
+.mbar small{display:block;color:var(--muted);font-size:13px}
+.mbar .mt{font-size:22px;font-weight:700;color:var(--accent);white-space:nowrap}
+.mbar .mw{font-size:15px;color:var(--warn)}
+@media (max-width:640px){
+  header{flex-wrap:wrap;gap:8px;padding-block:8px}
+  header .search{order:3;flex-basis:100%}
+  header .logo{font-size:17px}
+  header > .btn{margin-left:auto}
+  main{padding-block:14px 100px}
+  h1{font-size:20px;margin-bottom:12px}
+  h2{font-size:16px;margin:20px 0 8px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tile{padding:14px}
+  .tile .ic{font-size:24px}
+  .tile b{font-size:16px}
+  .card{padding:14px}
+  .notes{grid-template-columns:minmax(0,1fr)}
+  .kbdhint{display:none}
+  .result .total{font-size:28px}
+  .num input{width:120px}
+  .mbar{display:flex}
+  .toast{bottom:96px}
+}
 kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:12px}
 </style>
 </head>
 <body>
 <header>
   <a class="logo" href="#/">🐾 전화응대 도우미</a>
-  <div class="search"><input id="q" type="search" placeholder="검색 (예: 동물등록, 발치, ㅈㅅㅎ)  —  단축키 /" autocomplete="off"></div>
+  <div class="search"><input id="q" type="search" placeholder="검색 (예: 동물등록, 발치, ㅈㅅㅎ)" autocomplete="off"></div>
   <a class="btn sm" href="#/config">⚙️ 설정</a>
 </header>
 <main id="view"></main>
+<button type="button" class="mbar" id="mbar" hidden></button>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal" hidden><div class="box"><div id="mMsg"></div><div class="row"><button class="btn" id="mNo">취소</button><button class="btn pri" id="mYes">확인</button></div></div></div>
 
@@ -497,6 +525,7 @@ function route(){
   const h = location.hash.replace(/^#\/?/,'');
   const [a,b,c] = h.split('/');
   window.scrollTo(0,0);
+  $('#mbar').hidden = true;
   if(a==='svc' && b) return renderService(b);
   if(a==='note' && b) return renderNote(b);
   if(a==='search') return renderSearch(decodeURIComponent(b||''));
@@ -544,7 +573,7 @@ function renderHome(){
     </div>
     ${others.length?`<h2>📚 안내문</h2><div class="row">${others.map(n=>`<a class="btn" href="#/note/${n.id}">${esc(n.title)}</a>`).join('')}</div>`:''}
     ${pinned.length?`<h2>📌 자주 묻는 안내</h2><div class="notes">${pinned.map(n=>noteCard(n)).join('')}</div>`:''}
-    <p class="muted" style="margin-top:28px;font-size:14px">⌨️ <kbd>/</kbd> 검색 · <kbd>Esc</kbd> 처음으로 · 가격과 안내문은 ⚙️ 설정에서 수정</p>`;
+    <p class="muted kbdhint" style="margin-top:28px;font-size:14px">⌨️ <kbd>/</kbd> 검색 · <kbd>Esc</kbd> 처음으로 · 가격과 안내문은 ⚙️ 설정에서 수정</p>`;
 }
 function fieldsLabel(s){
   const f=s.fields, p=[];
@@ -582,7 +611,7 @@ function renderService(id){
       <div class="card result" id="result"></div>
     </div>
     ${visibleOpts.length>1?`<details class="card compare" style="margin-top:16px"><summary><b>📊 ${esc(svc.name)} 종류 한눈에 비교 (가격 · 포함 내용)</b></summary><div id="compare"></div></details>`:''}`;
-  const firstInput = $('#weight') || $('#age'); if(firstInput && !st.weight && !st.age) firstInput.focus();
+  const firstInput = $('#weight') || $('#age'); if(firstInput && !st.weight && !st.age && matchMedia('(hover:hover)').matches) firstInput.focus(); // 폰에서는 키보드 자동으로 안 띄움
   const isRec = name => { const o = svc.options.find(x=>x.name===name);
     return !!o && st.age!=null && (o.recMin!=null || o.recMax!=null) && inRange(st.age, o.recMin, o.recMax)===true; };
   const update = () => {
@@ -612,6 +641,12 @@ function renderService(id){
         : `<div class="hint">이 조건에 맞는 가격이 없습니다. <a href="#/config/svc/${svc.id}">설정에서 추가</a></div>`}
       ${svc.notes?`<div class="memo">📝 ${esc(svc.notes)}</div>`:''}`;
     const cs = $('#copySum'); if(cs) cs.onclick = () => copyText(summary());
+    const mb = $('#mbar');
+    mb.innerHTML = r.missing.length ? `<span class="mw">입력해 주세요: <b>${esc(r.missing.join(', '))}</b></span>`
+      : r.lines.length ? `<span><small>예상 금액${st.option?' · '+esc(st.option):''}</small>내역 보기 ▾</span><span class="mt">${won(r.total)}</span>`
+      : `<span class="mw">이 조건에 맞는 가격이 없어요</span>`;
+    mb.hidden = false;
+    mb.onclick = () => $('#result').scrollIntoView({behavior:'smooth', block:'start'});
   };
   view.querySelectorAll('[data-seg]').forEach(g=>g.addEventListener('click', e=>{
     const b = e.target.closest('button'); if(!b) return;
