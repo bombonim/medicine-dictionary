@@ -208,7 +208,7 @@ function neuterService(){
       R({label:'중성화 수술 (암컷)', sex:'F', wMin:20, ageMin:8, price:527000, perKg:10000}),
     ],
     addons: cryptAddons(),
-    notes:'⚠️ 8살 이상이면 노령검사로 70,000원 추가됨\n* 잠복고환 추가비용 별도 *\n잠복고환: 검사 33,000원 / 제거술 200,000원 (수컷)\n수컷 30kg 이상은 가격표에 없음 → 상담' };
+    notes:'⚠️ 4~7살이면 50,000원 추가됨\n⚠️ 8살 이상이면 노령검사로 70,000원 추가됨\n* 잠복고환 추가비용 별도 *\n잠복고환: 검사 33,000원 / 제거술 200,000원 (수컷)\n수컷 30kg 이상은 가격표에 없음 → 상담' };
 }
 function scalingService(){
   return { id:uid(), name:'스케일링', icon:'🦷', fields:{species:false, sex:false, age:true, weight:true},
@@ -350,7 +350,7 @@ function clinicNotes(){
 }
 function defaults(){
   return {
-    version:10,
+    version:11,
     services:[
       checkupService(),
       scalingService(),
@@ -437,6 +437,12 @@ function normalize(d){
       if(!s.notes.includes('노령검사')) s.notes = '⚠️ 8살 이상이면 노령검사로 70,000원 추가됨' + (s.notes ? '\n' + s.notes : '');
     });
     d.version = 10;
+  }
+  // v10 → v11: 중성화에 4~7살 50,000원 추가 안내 문구
+  if(d.version < 11){
+    const neu = d.services.find(s=>s.name==='중성화');
+    if(neu && !neu.notes.includes('4~7살')) neu.notes = '⚠️ 4~7살이면 50,000원 추가됨' + (neu.notes ? '\n' + neu.notes : '');
+    d.version = 11;
   }
   return d;
 }
