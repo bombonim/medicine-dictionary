@@ -335,6 +335,12 @@ function clinicNotes(){
 4.6 ~ 9.1kg     130,000원
 9.2 ~ 13.6kg    160,000원
 13.7 ~ 18.1kg   180,000원`),
+    N('알러지검사 비용', ['알러지','알레르기','알러지검사','피부','가려움','가격'], false,
+`■ 피 뽑아서 외부 검사기관에 의뢰
+
+60종                            170,000원
+120종 (강아지) / 119종 (고양이)  260,000원
+120종 + 지연형 57종              380,000원`),
     N('건강검진 + 스케일링', ['건강검진','스케일링','노령'], false,
 `■ 나이에 맞는 건강검진 + 스케일링 같이 가능
 
@@ -350,7 +356,7 @@ function clinicNotes(){
 }
 function defaults(){
   return {
-    version:12,
+    version:13,
     services:[
       checkupService(),
       scalingService(),
@@ -450,6 +456,11 @@ function normalize(d){
       s.notes = s.notes.split('\n').map(l => (l==='⚠️ 4~7살이면 50,000원 추가됨' || l==='⚠️ 8살 이상이면 노령검사로 70,000원 추가됨') ? l+' (위 금액에 포함)' : l).join('\n');
     });
     d.version = 12;
+  }
+  // v12 → v13: 알러지검사 비용 안내문 추가
+  if(d.version < 13){
+    clinicNotes().filter(n=>n.title==='알러지검사 비용' && !d.notes.some(x=>x.title===n.title)).forEach(n=>d.notes.push(n));
+    d.version = 13;
   }
   return d;
 }
