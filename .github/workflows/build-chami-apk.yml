@@ -43,7 +43,9 @@ jobs:
           flutter pub add webview_flutter webview_flutter_android image_picker path_provider "share_plus:^10.1.4" "flutter_local_notifications:^19.0.0" timezone
           flutter pub get
 
-      - name: Apply app settings (name, permissions, icon, gallery picker, notifications)
+      - name: Apply app settings (name, permissions, icon, gallery picker, notifications, signing)
+        env:
+          CHAMI_KEYSTORE_B64: ${{ secrets.CHAMI_KEYSTORE_B64 }}
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="chami_diary"/android:label="참이의 하루"/' "$MANIFEST"
@@ -52,6 +54,12 @@ jobs:
           ACTIVITY=$(find android/app/src/main -name MainActivity.kt | head -n 1)
           cp android-overrides/MainActivity.kt "$ACTIVITY"
           cp -r android-overrides/res/. android/app/src/main/res/
+          if [ -n "$CHAMI_KEYSTORE_B64" ]; then
+            echo "$CHAMI_KEYSTORE_B64" | base64 -d > android/app/chami-release.jks
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "::error::CHAMI_KEYSTORE_B64 secret is missing; refusing to publish a debug-signed APK"
+            exit 1
+          fi
           python3 android-overrides/patch_android.py
 
       - name: Check Dart code
