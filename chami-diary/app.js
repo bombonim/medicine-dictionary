@@ -666,7 +666,9 @@ async function loadPosts() {
   state.health = health;
   sortPosts();
   state.calBg.clear();
+  state.loaded = true;
   renderView();
+  if (window.syncNotify) syncNotify();
 }
 history.replaceState({ root: true }, '');
 loadPosts().catch(err => {

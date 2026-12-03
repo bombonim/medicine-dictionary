@@ -50,11 +50,13 @@ async function saveHealth(rec) {
   await DB.health.put(rec);
   state.health = state.health.filter(r => r.id !== rec.id);
   state.health.push(rec);
+  if (rec.kind === 'vaccine') syncNotify();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 async function removeHealth(rec) {
   await DB.health.remove(rec.id);
   state.health = state.health.filter(r => r.id !== rec.id);
+  if (rec.kind === 'vaccine') syncNotify();
 }
 function refreshHealth() {
   renderView();

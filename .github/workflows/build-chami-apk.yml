@@ -40,10 +40,10 @@ jobs:
 
       - name: Install dependencies
         run: |
-          flutter pub add webview_flutter webview_flutter_android image_picker path_provider "share_plus:^10.1.4"
+          flutter pub add webview_flutter webview_flutter_android image_picker path_provider "share_plus:^10.1.4" "flutter_local_notifications:^19.0.0" timezone
           flutter pub get
 
-      - name: Apply app settings (name, permissions, icon, gallery picker)
+      - name: Apply app settings (name, permissions, icon, gallery picker, notifications)
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="chami_diary"/android:label="참이의 하루"/' "$MANIFEST"
@@ -52,7 +52,7 @@ jobs:
           ACTIVITY=$(find android/app/src/main -name MainActivity.kt | head -n 1)
           cp android-overrides/MainActivity.kt "$ACTIVITY"
           cp -r android-overrides/res/. android/app/src/main/res/
-          cat "$MANIFEST"
+          python3 android-overrides/patch_android.py
 
       - name: Check Dart code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
