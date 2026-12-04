@@ -454,3 +454,19 @@ main { padding: 0 16px; }
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .row-2 > .field { min-width: 0; }
 .field .seg-mini + textarea { margin-top: 10px; }
+
+/* 건강 기록 공유 */
+.share-desc { margin: 2px 18px 12px; color: var(--ink-2); font-size: 14px; line-height: 1.55; word-break: keep-all; }
+.share-btns { display: flex; gap: 8px; padding: 0 18px 16px; flex-wrap: wrap; }
+.share-btn { flex: 1; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--surface-2); color: var(--ink); font-weight: 700; font-size: 15px; white-space: nowrap; }
+.share-btn.primary { background: var(--accent); color: var(--accent-ink); }
+.share-btn.danger { color: var(--bad); }
+.share-join { padding: 0 18px; }
+.share-join .share-btns { padding: 10px 0 16px; }
+.share-input, .share-code { width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); font: 700 15px/1 ui-monospace, Menlo, monospace; letter-spacing: .02em; color: var(--ink); outline: 0; }
+.share-input:focus { border-color: var(--accent); }
+.share-code { flex: 1; min-width: 0; font-size: 12px; letter-spacing: 0; padding: 0 10px; background: var(--surface-2); border-color: transparent; }
+.share-code-row { display: flex; gap: 8px; padding: 0 18px; }
+.share-code-row .share-btn { flex: none; }
+.share-status { margin: 8px 18px 10px; font-size: 13px; color: var(--ink-3); min-height: 1em; }
+.share-status.err { color: var(--bad); }

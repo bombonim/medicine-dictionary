@@ -436,6 +436,7 @@ function renderMore() {
   $('#install-hint').textContent = standalone ? '' : ios
     ? 'iPhone: Safari 아래 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 쓸 수 있어요.'
     : '브라우저 메뉴의 "홈 화면에 추가" 또는 "앱 설치"로 앱처럼 쓸 수 있어요.';
+  if (window.renderShare) renderShare();
 }
 const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
 const dataURLToBlob = async u => (await fetch(u)).blob();
@@ -467,7 +468,7 @@ $('#import-file').addEventListener('change', async e => {
     if (data.app !== 'chami-diary' || !Array.isArray(data.posts)) throw new Error('형식 오류');
     const health = Array.isArray(data.health) ? data.health : [];
     if (!confirm(`사진 기록 ${data.posts.length}개${health.length ? `, 건강 기록 ${health.length}개` : ''}를 불러올까요? 같은 기록은 덮어써요.`)) return;
-    for (const r of health) if (r && r.id && r.kind) await DB.health.put(r);
+    for (const r of health) if (r && r.id && r.kind) { await DB.health.put(r); if (window.shareQueue) shareQueue(r); }
     for (const p of data.posts) {
       const post = { ...p, tags: p.tags || [], photos: await Promise.all((p.photos || []).map(async ph => ({ blob: await dataURLToBlob(ph.blob), thumb: ph.thumb ? await dataURLToBlob(ph.thumb) : null }))) };
       await DB.put(post);
@@ -669,6 +670,7 @@ async function loadPosts() {
   state.loaded = true;
   renderView();
   if (window.syncNotify) syncNotify();
+  if (window.shareSync) shareSync();
 }
 history.replaceState({ root: true }, '');
 loadPosts().catch(err => {
