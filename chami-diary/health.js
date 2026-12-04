@@ -14,6 +14,8 @@ const STATUS = {
 };
 const SYMPTOMS = ['구토', '설사', '기침', '재채기', '식욕부진', '무기력', '가려움', '눈곱', '절뚝임', '변비', '발열'];
 const UNITS = ['개', 'g', '조각', '스푼', '봉지', 'ml'];
+// 맛동산(대변) 상태 → 색: good 초록, normal 노랑, bad 빨강
+const POOP = { normal: { label: '정상', tone: 'good' }, soft: { label: '무른변', tone: 'normal' }, diarrhea: { label: '설사', tone: 'bad' }, hard: { label: '딱딱함', tone: 'normal' } };
 const SYRINGE = '<svg viewBox="0 0 24 24"><path d="M18 2l4 4M20 4l-9.5 9.5M14 6l4 4M7.5 16.5L4 20M9 11l4 4-4.5 4.5a1.4 1.4 0 0 1-2 0l-2-2a1.4 1.4 0 0 1 0-2z"/></svg>';
 
 const hs = {
@@ -73,7 +75,7 @@ $$('#health-seg button').forEach(b => b.addEventListener('click', () => {
 function renderHealth() {
   $$('#health-seg button').forEach(b => b.classList.toggle('active', b.dataset.seg === hs.seg));
   const body = $('#health-body');
-  const fn = { weight: renderWeight, snack: renderSnack, condition: renderCondition, vaccine: renderVaccine }[hs.seg];
+  const fn = { weight: renderWeight, snack: renderSnack, potty: renderPotty, condition: renderCondition, vaccine: renderVaccine }[hs.seg] || renderWeight;
   body.replaceChildren(...fn().filter(Boolean));
   if (hs.seg === 'weight') drawWeightChart();
 }
@@ -233,6 +235,34 @@ function renderSnack() {
   return out;
 }
 
+/* 대소변: 맛동산(대변) · 감자(소변) */
+const poopBadge = k => POOP[k] ? h('span', { class: 'status ' + POOP[k].tone }, POOP[k].label) : null;
+const hasPoop = r => !!(r.poopStatus || r.poop);
+const hasPee = r => !!r.pee;
+function pottyLines(r) {
+  return [
+    hasPoop(r) ? h('span', { class: 'potty-line' }, h('b', {}, '맛동산'), poopBadge(r.poopStatus), r.poop ? h('span', { class: 'txt' }, r.poop) : null) : null,
+    hasPee(r) ? h('span', { class: 'potty-line' }, h('b', {}, '감자'), h('span', { class: 'txt' }, r.pee)) : null,
+  ];
+}
+function renderPotty() {
+  const list = H('potty').sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '') || (b.createdAt || 0) - (a.createdAt || 0));
+  const today = list.filter(r => r.date === todayStr());
+  const weekAgo = toDateStr(new Date(Date.now() - 6 * 86400000));
+  const loose = list.filter(r => r.date >= weekAgo && (r.poopStatus === 'soft' || r.poopStatus === 'diarrhea')).length;
+  const out = [h('div', { class: 'card h-summary' },
+    h('div', {}, h('small', {}, '오늘'), h('div', { class: 'big' }, today.filter(hasPoop).length, h('span', {}, '맛동산 '), today.filter(hasPee).length, h('span', {}, '감자'))),
+    h('div', { class: 'delta' + (loose ? ' up' : '') }, `${loose}번`, h('small', {}, '최근 7일 무른변·설사')))];
+  out.push(addBtn('대소변 기록하기', () => openHealthForm('potty')));
+  if (!list.length) { out.push(emptyNote('맛동산 상태와 감자 개수·크기를 기록해 보세요')); return out; }
+  out.push(...dateGroups(list, r => h('button', { class: 'h-item cond', onclick: () => recMenu(r, fmtDate(r.date)) },
+    h('span', { class: 'h-main' },
+      r.time ? h('span', { class: 'h-time' }, r.time) : null,
+      ...pottyLines(r),
+      r.memo ? h('p', { class: 'memo' }, r.memo) : null))));
+  return out;
+}
+
 /* 건강 상태 */
 function statusBadge(s) {
   return h('span', { class: 'status ' + s }, h('span', { html: STATUS[s].icon }), STATUS[s].label);
@@ -356,6 +386,13 @@ function healthDayBlock(ds) {
   for (const r of H('weight').filter(r => r.date === ds)) items.push(h('button', { class: 'h-item', onclick: goSeg('weight') }, h('span', { class: 'h-main' }, h('b', {}, '몸무게')), h('span', { class: 'h-side' }, h('b', {}, `${fmtNum(r.kg)} kg`))));
   const sn = H('snack').filter(r => r.date === ds);
   if (sn.length) items.push(h('button', { class: 'h-item', onclick: goSeg('snack') }, h('span', { class: 'h-main' }, h('b', {}, '간식'), h('small', {}, sn.map(r => `${r.name} ${fmtNum(r.amount)}${r.unit}`).join(', '))), h('span', { class: 'h-side' }, `${sn.length}번`)));
+  const pt = H('potty').filter(r => r.date === ds);
+  if (pt.length) {
+    const st = [...new Set(pt.map(r => r.poopStatus).filter(Boolean))];
+    items.push(h('button', { class: 'h-item', onclick: goSeg('potty') },
+      h('span', { class: 'h-main' }, h('b', {}, '대소변'), h('small', {}, `맛동산 ${pt.filter(hasPoop).length}번 · 감자 ${pt.filter(hasPee).length}번`)),
+      h('span', { class: 'h-side row' }, st.map(poopBadge))));
+  }
   for (const r of H('condition').filter(r => r.date === ds)) items.push(h('button', { class: 'h-item', onclick: goSeg('condition') }, h('span', { class: 'h-main' }, h('b', {}, '건강 상태'), (r.symptoms || []).length ? h('small', {}, r.symptoms.join(', ')) : null), h('span', { class: 'h-side' }, statusBadge(r.status))));
   return items.length ? h('div', { class: 'card list cal-health' }, items) : null;
 }
@@ -366,7 +403,7 @@ let formSave = null;
 function openHealthForm(kind, rec = null, preset = {}) {
   const v = { ...(rec || {}), ...preset };
   const body = $('#hs-body');
-  const titles = { weight: '몸무게', snack: '간식', condition: '건강 상태', vaccine: '접종' };
+  const titles = { weight: '몸무게', snack: '간식', potty: '대소변', condition: '건강 상태', vaccine: '접종' };
   $('#hs-title').textContent = `${titles[kind]} ${rec ? '수정' : '기록'}`;
   const date = h('input', { type: 'date', value: v.date || todayStr() });
   if (kind !== 'vaccine') date.max = todayStr();
@@ -407,6 +444,28 @@ function openHealthForm(kind, rec = null, preset = {}) {
       if (!nm) { toast('간식 이름을 입력해 주세요'); return null; }
       if (!(a > 0)) { toast('먹은 양을 입력해 주세요'); return null; }
       return { name: nm, amount: a, unit };
+    };
+  } else if (kind === 'potty') {
+    const now = new Date();
+    const time = h('input', { type: 'time', value: v.time || (rec ? '' : `${pad(now.getHours())}:${pad(now.getMinutes())}`) });
+    let poopStatus = v.poopStatus || null;
+    const stBox = h('div', { class: 'seg-mini' });
+    // 한 번 더 누르면 선택 해제 (감자만 기록할 때)
+    const drawSt = () => stBox.replaceChildren(...Object.entries(POOP).map(([k, p]) =>
+      h('button', { type: 'button', class: k === poopStatus ? 'on' : '', onclick: () => { poopStatus = k === poopStatus ? null : k; drawSt(); } }, p.label)));
+    drawSt();
+    const poop = h('textarea', { rows: 2, maxlength: 200, placeholder: '예: 2개, 엄지손가락만 한 크기, 진한 갈색' });
+    poop.value = v.poop || '';
+    const pee = h('textarea', { rows: 2, maxlength: 200, placeholder: '예: 3개, 큰 거 1개 작은 거 2개' });
+    pee.value = v.pee || '';
+    body.replaceChildren(
+      h('div', { class: 'row-2' }, field('날짜', date), field('시간', time)),
+      h('div', { class: 'field' }, h('span', { class: 'field-label' }, '맛동산'), stBox, poop),
+      field('감자', pee), field('메모', memo));
+    collect = () => {
+      const r = { time: time.value, poopStatus, poop: poop.value.trim(), pee: pee.value.trim() };
+      if (!r.poopStatus && !r.poop && !r.pee) { toast('맛동산이나 감자를 기록해 주세요'); return null; }
+      return r;
     };
   } else if (kind === 'condition') {
     let status = v.status || 'good';

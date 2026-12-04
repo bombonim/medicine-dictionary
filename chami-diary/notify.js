@@ -65,7 +65,7 @@ function syncNotify() {
 
 // 알림을 눌렀을 때 앱이 부름: 해당 건강 기록 화면으로
 window.chamiOpen = target => {
-  if (!['weight', 'snack', 'vaccine'].includes(target)) return;
+  if (!['weight', 'snack', 'potty', 'vaccine'].includes(target)) return;
   if (cmp.dirty) return; // 작성 중인 글은 그대로 둠
   if (sheetStack.length) {
     const n = sheetStack.length;

@@ -275,8 +275,8 @@ main { padding: 0 16px; }
 .field { display: block; margin-top: 18px; }
 .field-label { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; color: var(--ink-2); margin: 0 4px 6px; }
 .field-label small { color: var(--ink-3); font-weight: 600; }
-.field input[type=date], .field textarea, .tag-input { width: 100%; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; outline: 0; font-size: 16px; }
-.field input[type=date] { min-height: 50px; -webkit-appearance: none; appearance: none; display: block; }
+.field input[type=date], .field input[type=time], .field textarea, .tag-input { width: 100%; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; outline: 0; font-size: 16px; }
+.field input[type=date], .field input[type=time] { min-height: 50px; -webkit-appearance: none; appearance: none; display: block; }
 .field textarea { resize: none; line-height: 1.55; }
 .field input:focus, .field textarea:focus, .tag-input:focus-within { border-color: var(--accent); }
 .tag-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; min-height: 50px; cursor: text; }
@@ -320,8 +320,8 @@ main { padding: 0 16px; }
 .topbar-btn.active { background: var(--surface-2); color: var(--ink); }
 
 /* 건강 탭 */
-.seg { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 2px; margin: 2px 0 14px; }
-.seg button { padding: 9px 0; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+.seg { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 2px; margin: 2px 0 14px; }
+.seg button { padding: 9px 0; border-radius: 10px; font-size: 13.5px; white-space: nowrap; font-weight: 700; color: var(--ink-2); }
 .seg button.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
 .h-summary { display: flex; justify-content: space-between; align-items: flex-end; padding: 16px 18px; margin-bottom: 10px; }
 .h-summary small { display: block; color: var(--ink-3); font-size: 13px; font-weight: 600; }
@@ -332,6 +332,11 @@ main { padding: 0 16px; }
 .delta.up { color: var(--bad); }
 .delta.down { color: var(--sat); }
 .status-big { margin: 6px 0 2px; }
+.potty-line { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 2px 0; }
+.potty-line > b { flex: none; font-size: 14px; }
+.potty-line .status { padding: 2px 9px; font-size: 12px; }
+.potty-line span.txt { color: var(--ink-2); font-size: 14px; word-break: keep-all; overflow-wrap: anywhere; }
+.h-time { color: var(--ink-3); font-size: 12px; font-weight: 700; }
 .add-row { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 13px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); font-weight: 800; margin-bottom: 6px; }
 .add-row:active { background: var(--accent-soft); }
 .add-row svg { width: 20px; height: 20px; stroke-width: 2.6; }
@@ -444,3 +449,8 @@ main { padding: 0 16px; }
 .cal-vax i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--surface); }
 .cal-vax i.done { opacity: .45; }
 .cal-health { margin-bottom: 14px; }
+
+/* 대소변 입력 */
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row-2 > .field { min-width: 0; }
+.field .seg-mini + textarea { margin-top: 10px; }
