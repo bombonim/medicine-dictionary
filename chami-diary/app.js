@@ -202,12 +202,16 @@ function tagChips(tags, onTag) {
   return h('div', { class: 'chips' }, tags.map(t => h('button', { class: 'chip', onclick: e => { e.stopPropagation(); onTag(t); } }, '#' + t)));
 }
 function postCard(post, { showDate = false } = {}) {
-  const menu = h('button', { class: 'icon-btn sm', 'aria-label': '메뉴', html: ICON.more, onclick: () => postMenu(post) });
+  const mine = !window.canEditPost || canEditPost(post);
+  const menu = mine ? h('button', { class: 'icon-btn sm', 'aria-label': '메뉴', html: ICON.more, onclick: () => postMenu(post) }) : null;
+  const who = window.authorName && window.shared && shared() ? authorName(post) : '';
   return h('article', { class: 'post card' },
     photoCarousel(post),
     h('div', { class: 'post-body' },
       h('div', { class: 'post-meta' },
-        showDate ? h('span', { class: 'post-date' }, fmtDate(post.date)) : h('span', { class: 'post-time' }, timeLabel(post)),
+        h('span', { class: 'post-when' },
+          who ? h('b', { class: 'post-author' }, who) : null,
+          showDate ? h('span', { class: 'post-date' }, fmtDate(post.date)) : h('span', { class: 'post-time' }, timeLabel(post))),
         menu),
       post.text ? h('p', { class: 'post-text' }, post.text) : null,
       post.tags.length ? tagChips(post.tags, searchByTag) : null));
@@ -223,8 +227,10 @@ function postMenu(post) {
   ]);
 }
 async function deletePost(post) {
+  if (window.canEditPost && !canEditPost(post)) return toast('쓴 사람만 삭제할 수 있어요');
   if (!confirm('이 기록을 삭제할까요? 사진도 함께 지워져요.')) return;
   await DB.remove(post.id);
+  if (window.shareQueuePost) shareQueuePost(post, null, true);
   state.posts = state.posts.filter(p => p.id !== post.id);
   state.calBg.delete(post.date);
   if ($('#detail').classList.contains('open')) closeSheet($('#detail'));
@@ -447,7 +453,9 @@ $('#btn-export').addEventListener('click', async () => {
   for (const p of state.posts) {
     posts.push({ ...p, photos: await Promise.all(p.photos.map(async ph => ({ blob: await blobToDataURL(ph.blob), thumb: ph.thumb ? await blobToDataURL(ph.thumb) : null }))) });
   }
-  const json = JSON.stringify({ app: 'chami-diary', version: 2, exportedAt: new Date().toISOString(), posts, health: state.health });
+  let shareInfo = null;
+  try { shareInfo = { device: JSON.parse(localStorage.getItem('chami-device')), share: JSON.parse(localStorage.getItem('chami-share')) }; } catch {}
+  const json = JSON.stringify({ app: 'chami-diary', version: 2, exportedAt: new Date().toISOString(), posts, health: state.health, shareInfo });
   const name = `참이의하루-백업-${todayStr()}.json`;
   // 안드로이드 앱 안에서는 앱에 넘겨서 저장(공유 창)
   if (window.ChamiApp && window.ChamiApp.postMessage) { window.ChamiApp.postMessage('backup:' + name + '\n' + json); return; }
@@ -472,6 +480,14 @@ $('#import-file').addEventListener('change', async e => {
     for (const p of data.posts) {
       const post = { ...p, tags: p.tags || [], photos: await Promise.all((p.photos || []).map(async ph => ({ blob: await dataURLToBlob(ph.blob), thumb: ph.thumb ? await dataURLToBlob(ph.thumb) : null }))) };
       await DB.put(post);
+    }
+    // 공유 중이 아닌 폰에 불러오면 공유 정보도 되살림 (같은 사람으로 이어서 공유)
+    const si = data.shareInfo;
+    if (si && si.device && si.share && si.share.registered && !localStorage.getItem('chami-share')) {
+      try {
+        localStorage.setItem('chami-device', JSON.stringify(si.device));
+        localStorage.setItem('chami-share', JSON.stringify({ ...si.share, lastPull: null, lastPostPull: null, removed: false }));
+      } catch {}
     }
     await loadPosts();
     toast('백업을 불러왔어요');
@@ -624,7 +640,7 @@ $('#cmp-save').addEventListener('click', async () => {
   if (cmp.pending && cmp.photos.some(p => p.loading)) return toast('사진을 준비하고 있어요. 잠시만요!');
   if (tagInput.value.trim()) { addCmpTag(tagInput.value); tagInput.value = ''; }
   const text = $('#cmp-text').value.trim();
-  const photos = cmp.photos.filter(p => p.blob).map(({ blob, thumb }) => ({ blob, thumb }));
+  const photos = cmp.photos.filter(p => p.blob).map(({ blob, thumb, remote }) => (remote ? { blob, thumb, remote } : { blob, thumb }));
   if (!photos.length && !text) return toast('사진이나 내용을 남겨 주세요');
   const date = $('#cmp-date').value || todayStr();
   const prev = cmp.editing;
@@ -635,6 +651,8 @@ $('#cmp-save').addEventListener('click', async () => {
     createdAt: prev ? prev.createdAt : Date.now(),
     updatedAt: Date.now(),
   };
+  const author = prev ? prev.author : window.myAuthor && myAuthor();
+  if (author) post.author = author;
   try {
     await DB.put(post);
   } catch (err) {
@@ -647,6 +665,7 @@ $('#cmp-save').addEventListener('click', async () => {
   sortPosts();
   state.calBg.delete(date);
   if (prev) state.calBg.delete(prev.date);
+  if (window.shareQueuePost) shareQueuePost(post, prev);
   cmp.dirty = false;
   closeSheet($('#composer'));
   if ($('#detail').classList.contains('open') && $('#dt-body').dataset.id === post.id) openDetail(post);

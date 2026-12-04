@@ -470,3 +470,15 @@ main { padding: 0 16px; }
 .share-code-row .share-btn { flex: none; }
 .share-status { margin: 8px 18px 10px; font-size: 13px; color: var(--ink-3); min-height: 1em; }
 .share-status.err { color: var(--bad); }
+
+.post-when { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.post-author { font-size: 13px; font-weight: 800; color: var(--accent); background: var(--accent-soft); padding: 2px 9px; border-radius: 999px; flex: none; }
+.share-members { margin: 0 18px 10px; border-radius: 12px; background: var(--surface-2); }
+.share-member { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; }
+.share-member + .share-member { border-top: 1px solid var(--line); }
+.share-who { display: flex; align-items: center; gap: 6px; }
+.share-who small { font-size: 12px; color: var(--ink-3); font-weight: 700; }
+.share-who em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent); }
+.share-mini { font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 10px; background: var(--surface); }
+.share-mini.danger { color: var(--bad); }
+.share-input.name { margin-bottom: 8px; font-family: inherit; }
