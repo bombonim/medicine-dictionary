@@ -2,12 +2,14 @@
 /* ---------- 알림 (안드로이드 앱에서만) ----------
    알림 일정은 여기서 만들어 앱(FamilyApp)에 넘기고, 앱이 휴대폰 안에서 예약합니다.
    - 오늘의 한마디: 매일 정한 시각 (오늘 이미 썼으면 오늘은 건너뜀), 앞으로 60일치
-   - 생일·기념일: 1주일 전 · 전날 · 당일 */
+   - 생일·기념일: 1주일 전 · 전날 · 당일
+   - 질문 차례: 내 차례인 날의 전날 (아직 안 정했으면) */
 
 const NOTIFY_KEY = 'family-notify';
 const NOTIFY_DEFAULT = {
   word: { on: true, time: '21:00' },
   events: { on: true, time: '09:00' },
+  turn: { on: true, time: '20:00' },
 };
 const WORD_DAYS = 60;
 const EVENT_BEFORE = [7, 1, 0];
@@ -16,7 +18,7 @@ const inApp = () => !!(window.FamilyApp && window.FamilyApp.postMessage);
 function notifySettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(NOTIFY_KEY)) || {}; } catch {}
-  return { word: { ...NOTIFY_DEFAULT.word, ...s.word }, events: { ...NOTIFY_DEFAULT.events, ...s.events } };
+  return { word: { ...NOTIFY_DEFAULT.word, ...s.word }, events: { ...NOTIFY_DEFAULT.events, ...s.events }, turn: { ...NOTIFY_DEFAULT.turn, ...s.turn } };
 }
 function saveNotifySettings(s) {
   try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(s)); } catch {}
@@ -33,6 +35,20 @@ function wordReminders(time) {
     if (atOf(ds, time) <= now) continue;
     if (i === 0 && myWordOn(ds)) continue;
     out.push({ at: `${ds}T${time}`, title: '오늘의 한마디를 남겨 주세요 ✏️', body: 'Q. ' + questionFor(ds), open: 'word' });
+  }
+  return out;
+}
+// 내 질문 차례 전날 (가족 구성이 바뀌면 다음 동기화 때 다시 계산)
+function turnReminders(time) {
+  const out = [];
+  const now = new Date();
+  for (let i = 0; i < WORD_DAYS; i++) {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    const ds = toDateStr(d);
+    const next = new Date(d); next.setDate(next.getDate() + 1);
+    const nds = toDateStr(next);
+    if (atOf(ds, time) <= now || !turnFor(nds).me || customQuestion(nds)) continue;
+    out.push({ at: `${ds}T${time}`, title: '내일 질문은 내 차례예요 🙋', body: '가족에게 묻고 싶은 질문을 정해 주세요', open: 'question' });
   }
   return out;
 }
@@ -69,7 +85,7 @@ function syncNotify() {
   clearTimeout(notifyTimer);
   notifyTimer = setTimeout(() => {
     const s = notifySettings();
-    const items = [...(s.word.on ? wordReminders(s.word.time) : []), ...(s.events.on ? eventReminders(s.events.time) : [])];
+    const items = [...(s.word.on ? wordReminders(s.word.time) : []), ...(s.turn.on ? turnReminders(s.turn.time) : []), ...(s.events.on ? eventReminders(s.events.time) : [])];
     window.FamilyApp.postMessage('notify:' + JSON.stringify({ items }));
   }, 300);
 }
@@ -82,7 +98,10 @@ window.familyOpen = target => {
     while (sheetStack.length) hideSheet(sheetStack[sheetStack.length - 1]);
     history.go(-n);
   }
-  if (target === 'word') {
+  if (target === 'question') {
+    setView('words', { keepScroll: false });
+    if (canSetQuestion(tomorrowStr())) setTimeout(() => openQuestionSheet(tomorrowStr()), 350);
+  } else if (target === 'word') {
     setView('words', { keepScroll: false });
     if (!myWordOn(todayStr())) setTimeout(() => openWordSheet({ date: todayStr() }), 350);
   } else if (/^calendar:\d{4}-\d{2}-\d{2}$/.test(target)) {
@@ -93,7 +112,7 @@ window.familyOpen = target => {
 /* ---------- 더보기 > 알림 설정 ---------- */
 function renderNotify() {
   const card = $('#notify-card');
-  $('#notify-hint').textContent = inApp() ? '' : '한마디 · 기념일 알림은 안드로이드 앱에서 받을 수 있어요.';
+  $('#notify-hint').textContent = inApp() ? '' : '한마디 · 질문 차례 · 기념일 알림은 안드로이드 앱에서 받을 수 있어요.';
   if (!inApp()) { card.hidden = true; return; }
   card.hidden = false;
   const s = notifySettings();
@@ -109,6 +128,9 @@ function renderNotify() {
     h('div', { class: 'n-title' }, '알림'),
     row('오늘의 한마디', '매일 (오늘 이미 썼으면 울리지 않아요)', s.word.on, v => update(x => { x.word.on = v; }), [
       timeInput(s.word.time, v => update(x => { x.word.time = v; })),
+    ]),
+    row('내 질문 차례', '차례 전날 (이미 정했으면 울리지 않아요)', s.turn.on, v => update(x => { x.turn.on = v; }), [
+      timeInput(s.turn.time, v => update(x => { x.turn.time = v; })),
     ]),
     row('생일 · 기념일', '1주일 전 · 전날 · 당일', s.events.on, v => update(x => { x.events.on = v; }), [
       timeInput(s.events.time, v => update(x => { x.events.time = v; })),

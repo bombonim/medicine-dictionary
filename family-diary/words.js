@@ -1,32 +1,42 @@
 'use strict';
 /* ---------- 오늘의 한마디 ----------
    하루에 한 사람당 한마디. 기록: { id, date, text, mood, author?, createdAt, updatedAt }
-   날마다 바뀌는 '오늘의 질문'은 날짜로 정해져서 가족 모두 같은 질문을 봐요. */
+   오늘의 질문: 가족이 하루씩 돌아가며 맡고, 자기 차례인 날의 질문을 하루 전에 정해요.
+   정한 질문: { id: 'q-YYYY-MM-DD', date, text, author?, createdAt, updatedAt }
+   정하지 않은 날은 기본 질문(questions.js)이 날짜에 따라 나와요. */
 
-const QUESTIONS = [
-  '오늘 가장 기억에 남는 순간은?', '오늘 나를 웃게 한 건 뭐였어요?', '오늘 먹은 것 중 제일 맛있었던 건?',
-  '오늘 고마웠던 사람이 있나요?', '오늘 나에게 칭찬 한마디를 해 준다면?', '요즘 가장 듣고 싶은 말은?',
-  '오늘 가족에게 하고 싶은 말은?', '오늘 기분을 날씨로 표현하면?', '이번 주말에 하고 싶은 건?',
-  '요즘 빠져 있는 것이 있나요?', '오늘 새로 알게 된 것은?', '오늘 조금 힘들었던 일이 있었나요?',
-  '지금 가장 먹고 싶은 음식은?', '가족과 함께 가 보고 싶은 곳은?', '오늘 하루를 한 단어로 말하면?',
-  '어렸을 때 가장 좋아했던 놀이는?', '요즘 자주 듣는 노래는?', '오늘 잘한 일 하나만 자랑해 주세요',
-  '내일 기대되는 일이 있나요?', '최근에 본 것 중 추천하고 싶은 건?', '가족 중 누구에게 고맙다고 말하고 싶나요?',
-  '오늘 가장 오래 생각한 건 뭐였어요?', '소원 하나를 들어준다면?', '요즘 나를 행복하게 하는 작은 것은?',
-  '오늘 몇 번 웃었나요?', '우리 가족의 좋은 점 하나를 꼽는다면?', '오늘 하늘은 어땠나요?',
-  '올해 꼭 해 보고 싶은 일은?', '오늘 누군가를 도와준 일이 있나요?', '가족에게 추천하고 싶은 음식은?',
-  '요즘 걱정되는 게 있다면?', '오늘 가장 편안했던 순간은?', '가장 좋아하는 계절과 이유는?',
-  '함께 다시 가고 싶은 여행지는?', '오늘 들은 말 중에 기억에 남는 말은?', '오늘 나에게 준 작은 선물은?',
-  '10년 뒤 우리 가족은 어떤 모습일까요?', '오늘 하루 점수를 매긴다면 몇 점?', '오늘 가장 바빴던 때는?',
-  '가족이랑 같이 하고 싶은 일 하나는?', '요즘 배우고 싶은 것이 있나요?', '오늘 저녁 메뉴는 뭐였어요?',
-  '오늘의 나에게 수고했다고 한마디!', '가장 최근에 크게 웃었던 일은?', '오늘 가장 예뻤던 장면은?',
-  '요즘 고민 하나를 나눈다면?', '다음 가족 외식 메뉴를 고른다면?', '오늘 자기 전에 하고 싶은 말은?',
-];
 const MOODS = ['😊', '😆', '🥰', '😌', '😴', '😢', '😤', '🤒'];
 const WORD_MAX = 100;
 
-function questionFor(ds) {
-  const n = Math.round(parseDate(ds).getTime() / 86400000);
-  return QUESTIONS[((n % QUESTIONS.length) + QUESTIONS.length) % QUESTIONS.length];
+const dayNum = ds => Math.round(parseDate(ds).getTime() / 86400000);
+const mod = (a, n) => ((a % n) + n) % n;
+const customQuestion = ds => state.questions.find(q => q.date === ds && q.text);
+function defaultQuestion(ds) { return QUESTIONS[mod(dayNum(ds), QUESTIONS.length)]; }
+function questionFor(ds) { const q = customQuestion(ds); return q ? q.text : defaultQuestion(ds); }
+const tomorrowStr = () => { const d = new Date(); d.setDate(d.getDate() + 1); return toDateStr(d); };
+
+/* ---------- 질문 차례 ---------- */
+// 가족 공유 중이면 등록한 순서대로 하루씩 돌아가요. 혼자 쓰면 매일 내 차례.
+function turnFor(ds) {
+  const s = window.shared && shared();
+  const ms = s && !s.removed ? s.members || [] : [];
+  if (!ms.length) return { device: myDevice(), name: '나', me: true };
+  const m = ms[mod(dayNum(ds), ms.length)];
+  return { ...m, me: m.device === myDevice() };
+}
+// 그 날 질문을 내가 지금 정할 수 있는지: 내 차례이고, 오늘이 그 전날
+const canSetQuestion = ds => ds === tomorrowStr() && turnFor(ds).me;
+// 받침 있으면 '이', 없으면 '가'
+function iga(word) {
+  const c = word.trim().slice(-1).charCodeAt(0);
+  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '이' : '가';
+}
+function questionBy(ds) {
+  const q = customQuestion(ds);
+  if (!q) return '';
+  if (!q.author || canEditPost(q)) return '내가';
+  const name = authorName(q) || '가족';
+  return name + iga(name);
 }
 const isMine = w => (window.canEditPost ? canEditPost(w) : true);
 const wordsOn = ds => state.words.filter(w => w.date === ds).sort((a, b) => a.createdAt - b.createdAt);
@@ -67,12 +77,34 @@ function todayWordCard({ home = false } = {}) {
   const words = wordsOn(ds);
   const others = words.filter(w => w !== mine);
   return h('div', { class: 'card word-card' + (home ? ' home' : '') },
-    h('div', { class: 'word-q' }, h('small', {}, '오늘의 질문'), h('strong', {}, questionFor(ds))),
+    h('div', { class: 'word-q' }, h('small', {}, questionBy(ds) ? `✍️ ${questionBy(ds)} 낸 오늘의 질문` : '오늘의 질문'), h('strong', {}, questionFor(ds))),
     writtenStatus(ds),
     (home ? words : others).length ? h('div', { class: 'word-list' }, (home ? words : others).map(w => wordItem(w, { compact: home }))) : null,
     mine
       ? (home ? null : h('div', { class: 'word-list mine-box' }, wordItem(mine)))
-      : h('button', { class: 'btn word-btn', onclick: () => openWordSheet({ date: ds }) }, '✏️ 나도 한마디 남기기'));
+      : h('button', { class: 'btn word-btn', onclick: () => openWordSheet({ date: ds }) }, '✏️ 나도 한마디 남기기'),
+    tomorrowQuestionBox({ home }));
+}
+// 내일의 질문: 내 차례면 정하기/바꾸기, 아니면 누구 차례인지만 (내용은 당일에 공개)
+function tomorrowQuestionBox({ home = false } = {}) {
+  const tm = tomorrowStr();
+  const turn = turnFor(tm);
+  const set = customQuestion(tm);
+  if (turn.me) {
+    if (home && set) return null;
+    return h('button', { class: 'tq' + (set ? '' : ' mine'), onclick: () => openQuestionSheet(tm) },
+      h('span', { class: 'tq-icon' }, set ? '✅' : '🙋'),
+      h('span', { class: 'tq-main' },
+        h('b', {}, set ? '내일 질문을 정했어요' : '내일 질문은 내 차례예요!'),
+        h('small', {}, set ? set.text : '오늘 안에 정하면 내일 가족 모두에게 보여요')),
+      h('span', { class: 'tq-go' }, set ? '바꾸기' : '정하기'));
+  }
+  if (home) return null;
+  return h('div', { class: 'tq' },
+    h('span', { class: 'tq-icon' }, set ? '🤫' : '⏳'),
+    h('span', { class: 'tq-main' },
+      h('b', {}, set ? `${turn.name}${iga(turn.name)} 내일 질문을 정했어요` : `내일 질문은 ${turn.name} 차례예요`),
+      h('small', {}, set ? '내일 공개돼요' : '정하지 않으면 기본 질문이 나와요')));
 }
 
 /* ---------- 홈 위쪽: 오늘의 기념일 + 오늘의 한마디 ---------- */
@@ -206,6 +238,57 @@ async function deleteWord(w) {
   if (window.syncNotify) syncNotify();
   toast('삭제했어요');
 }
+
+/* ---------- 내일 질문 정하기 시트 ---------- */
+const qs = { date: null, text: null };
+function openQuestionSheet(ds) {
+  if (!canSetQuestion(ds)) return toast('질문은 내 차례인 날의 하루 전에만 정할 수 있어요');
+  qs.date = ds;
+  const cur = customQuestion(ds);
+  const text = h('textarea', { rows: 3, maxlength: 80, placeholder: '가족에게 묻고 싶은 질문을 적어 주세요' });
+  text.value = cur ? cur.text : '';
+  const count = h('small', {}, '');
+  const upd = () => { count.textContent = `${text.value.length}/80`; };
+  text.addEventListener('input', upd); upd();
+  // 기본 질문 중에서 골라도 돼요
+  let k = mod(dayNum(ds), QUESTIONS.length);
+  const pick = h('button', { class: 'chip pick' }, '');
+  const showPick = () => { pick.textContent = '💡 ' + QUESTIONS[k]; };
+  pick.addEventListener('click', () => { text.value = QUESTIONS[k]; upd(); });
+  const shuffle = h('button', { class: 'text-btn shuffle', onclick: () => { k = Math.floor(Math.random() * QUESTIONS.length); showPick(); } }, '🔄 다른 추천');
+  showPick();
+  $('#qs-body').replaceChildren(
+    h('p', { class: 'ws-q' }, `${fmtDate(ds)}의 질문`),
+    h('p', { class: 'share-desc flush' }, '내일 가족 모두가 이 질문에 한마디씩 답해요. 오늘 안에는 몇 번이든 바꿀 수 있어요.'),
+    h('label', { class: 'field' }, h('span', { class: 'field-label' }, '질문 ', count), text),
+    h('div', { class: 'field' }, h('span', { class: 'field-label' }, '추천 질문 (누르면 넣어져요)', shuffle), h('div', { class: 'chips' }, pick)),
+    ...(cur ? [h('button', { class: 'text-btn danger-link', onclick: () => saveQuestion('') }, '기본 질문으로 되돌리기')] : []));
+  qs.text = text;
+  if (!$('#qsheet').classList.contains('open')) openSheet($('#qsheet'));
+  setTimeout(() => text.focus(), 320);
+}
+async function saveQuestion(raw) {
+  const ds = qs.date;
+  if (!canSetQuestion(ds)) { closeSheet($('#qsheet')); return toast('이제는 질문을 바꿀 수 없어요'); }
+  const text = raw.trim().replace(/\s+/g, ' ');
+  const prev = state.questions.find(q => q.date === ds);
+  if (prev && !canEditPost(prev)) return toast('이미 다른 가족이 정한 질문이에요');
+  const q = { ...(prev || {}), id: 'q-' + ds, date: ds, text, createdAt: prev ? prev.createdAt : Date.now(), updatedAt: Date.now() };
+  const author = prev && prev.author ? prev.author : window.myAuthor && myAuthor();
+  if (author) q.author = author;
+  await DB.questions.put(q);
+  state.questions = [...state.questions.filter(x => x.id !== q.id), q];
+  if (window.shareQueueRecord) shareQueueRecord('question', q);
+  closeSheet($('#qsheet'));
+  renderView();
+  if (window.syncNotify) syncNotify();
+  toast(text ? '내일 질문을 정했어요' : '기본 질문으로 되돌렸어요');
+}
+$('#qs-cancel').addEventListener('click', () => closeSheet($('#qsheet')));
+$('#qs-save').addEventListener('click', () => {
+  if (!qs.text.value.trim()) return toast('질문을 적어 주세요');
+  saveQuestion(qs.text.value);
+});
 
 // 날짜가 바뀐 채로 앱을 열어 두었을 때 오늘 화면을 새로
 let lastDay = todayStr();

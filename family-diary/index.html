@@ -15,7 +15,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <div id="app">
@@ -188,6 +188,16 @@
     <div class="sheet-body" id="ws-body"></div>
   </div>
 
+  <!-- 내일 질문 정하기 시트 -->
+  <div id="qsheet" class="sheet" hidden>
+    <div class="sheet-bar">
+      <button class="text-btn" id="qs-cancel">취소</button>
+      <strong>내일의 질문</strong>
+      <button class="text-btn primary" id="qs-save">저장</button>
+    </div>
+    <div class="sheet-body" id="qs-body"></div>
+  </div>
+
   <!-- 기념일 목록 시트 -->
   <div id="elist" class="sheet" hidden>
     <div class="sheet-bar">
@@ -210,12 +220,13 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=1"></script>
-  <script src="analyze.js?v=1"></script>
-  <script src="app.js?v=1"></script>
-  <script src="events.js?v=1"></script>
-  <script src="words.js?v=1"></script>
-  <script src="notify.js?v=1"></script>
-  <script src="sync.js?v=1"></script>
+  <script src="db.js?v=2"></script>
+  <script src="analyze.js?v=2"></script>
+  <script src="app.js?v=2"></script>
+  <script src="events.js?v=2"></script>
+  <script src="questions.js?v=2"></script>
+  <script src="words.js?v=2"></script>
+  <script src="notify.js?v=2"></script>
+  <script src="sync.js?v=2"></script>
 </body>
 </html>

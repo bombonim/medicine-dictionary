@@ -34,7 +34,7 @@ void main() async {
 
 /* ---------- 알림 ---------- */
 final FlutterLocalNotificationsPlugin notifications = FlutterLocalNotificationsPlugin();
-final RegExp openTarget = RegExp(r'^(word|calendar:\d{4}-\d{2}-\d{2})$');
+final RegExp openTarget = RegExp(r'^(word|question|calendar:\d{4}-\d{2}-\d{2})$');
 String? pendingOpen; // 알림을 눌러 앱이 열렸을 때 갈 화면
 void Function(String target)? onNotificationOpen;
 
@@ -62,7 +62,7 @@ const NotificationDetails reminderDetails = NotificationDetails(
   android: AndroidNotificationDetails(
     'family-reminders',
     '우리가족 알림',
-    channelDescription: '오늘의 한마디, 생일·기념일 알림',
+    channelDescription: '오늘의 한마디, 질문 차례, 생일·기념일 알림',
     importance: Importance.high,
     priority: Priority.high,
     color: accent,
@@ -262,7 +262,7 @@ class _WebPageState extends State<WebPage> {
     }
   }
 
-  // 알림을 누르면 웹 앱의 한마디 쓰기 / 캘린더 그 날로
+  // 알림을 누르면 웹 앱의 한마디 쓰기 / 내일 질문 정하기 / 캘린더 그 날로
   void openInWeb(String target) {
     if (!openTarget.hasMatch(target)) return;
     controller.runJavaScript("window.familyOpen && window.familyOpen('$target')").catchError((_) {});

@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- 가족 공유 (Supabase + Cloudflare R2) ----------
    한 사람이 가족 코드를 만들고, 가족들이 그 코드로 등록해요 (최대 10명).
-   - 한마디·사진 게시물: 쓴 사람만 수정·삭제
+   - 한마디·사진 게시물·내가 정한 질문: 쓴 사람만 수정·삭제
    - 생일·기념일: 누구나 추가·수정·삭제
    - 사진 파일은 R2(Worker 거침). WORKER_URL이 비어 있으면 한마디와 기념일만 공유
    서버 설정: supabase.sql, worker.js */
@@ -88,7 +88,7 @@ async function photoReq(method, name, body) {
 // 한마디·기념일 (words.js, events.js가 부름)
 function shareQueueRecord(kind, rec, deleted = false) {
   if (!shared()) return;
-  if (kind === 'word' && !canEditPost(rec)) return;
+  if (kind !== 'event' && !canEditPost(rec)) return;
   const p = share.pending();
   p[rec.id] = { id: rec.id, kind, data: deleted ? null : rec, deleted, updated_at: deleted ? Date.now() : (rec.updatedAt || Date.now()) };
   share.setPending(p);
@@ -149,9 +149,10 @@ async function shareSync() {
     share.busy = false;
   }
   if (recordsChanged) {
-    const [words, events] = await Promise.all([DB.words.all(), DB.events.all()]);
+    const [words, events, questions] = await Promise.all([DB.words.all(), DB.events.all(), DB.questions.all()]);
     state.words = words;
     state.events = events;
+    state.questions = questions;
     if ($('#elist').classList.contains('open')) renderEventList();
     syncNotify();
   }
@@ -167,8 +168,8 @@ async function shareSync() {
 
 const since = iso => (iso ? new Date(new Date(iso).getTime() - 5 * 60000).toISOString() : null); // 5분 겹치게
 const latest = (rows, cur) => rows.reduce((m, r) => (r.server_at > m ? r.server_at : m), cur || '');
-const STORE = { word: () => DB.words, event: () => DB.events };
-const LOCAL = { word: () => state.words, event: () => state.events };
+const STORE = { word: () => DB.words, event: () => DB.events, question: () => DB.questions };
+const LOCAL = { word: () => state.words, event: () => state.events, question: () => state.questions };
 
 async function syncRecords(s, args) {
   let changed = false;
@@ -306,6 +307,11 @@ async function queueEverything() {
     if (w.author && w.author.device !== me.device) continue;
     if (!w.author) { w.author = me; await DB.words.put(w); }
     p[w.id] = { id: w.id, kind: 'word', data: w, deleted: false, updated_at: w.updatedAt || w.createdAt || Date.now() };
+  }
+  for (const q of state.questions) {
+    if (q.author && q.author.device !== me.device) continue;
+    if (!q.author) { q.author = me; await DB.questions.put(q); }
+    p[q.id] = { id: q.id, kind: 'question', data: q, deleted: false, updated_at: q.updatedAt || q.createdAt || Date.now() };
   }
   for (const ev of state.events) p[ev.id] = { id: ev.id, kind: 'event', data: ev, deleted: false, updated_at: ev.updatedAt || ev.createdAt || Date.now() };
   share.setPending(p);

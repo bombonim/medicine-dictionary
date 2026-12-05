@@ -422,3 +422,16 @@ main { padding: 0 16px; }
 .mood { font-size: 24px; aspect-ratio: 1; border-radius: 14px; background: var(--surface-2); opacity: .55; transition: transform .1s, opacity .1s; }
 .mood.on { opacity: 1; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); transform: scale(1.06); }
 #home-today:empty { display: none; }
+
+/* 질문 차례 */
+.tq { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); }
+.tq.mine { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+button.tq:active { opacity: .75; }
+.tq-icon { font-size: 22px; line-height: 1; flex: none; }
+.tq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tq-main b { font-size: 14.5px; word-break: keep-all; }
+.tq-main small { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tq-go { flex: none; font-size: 13px; font-weight: 800; color: var(--accent); }
+.chip.pick { white-space: normal; text-align: left; border-radius: 14px; line-height: 1.4; padding: 9px 12px; }
+.text-btn.shuffle { color: var(--accent); font-size: 13px; font-weight: 700; }
+.share-desc.flush { margin: 6px 2px 0; }

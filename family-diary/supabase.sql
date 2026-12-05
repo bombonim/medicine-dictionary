@@ -13,11 +13,12 @@ create table if not exists public.family_members (
 );
 alter table public.family_members enable row level security;
 
--- 오늘의 한마디(kind = 'word', 쓴 사람만 수정) · 생일·기념일(kind = 'event', 누구나 수정)
+-- 오늘의 한마디(kind = 'word') · 가족이 정한 질문(kind = 'question'): 쓴 사람만 수정
+-- 생일·기념일(kind = 'event'): 누구나 수정
 create table if not exists public.family_records (
   space text not null,
   id text not null,
-  kind text not null check (kind in ('word', 'event')),
+  kind text not null,
   author text not null,
   data jsonb,
   deleted boolean not null default false,
@@ -26,6 +27,8 @@ create table if not exists public.family_records (
   primary key (space, id)
 );
 alter table public.family_records enable row level security;
+alter table public.family_records drop constraint if exists family_records_kind_check;
+alter table public.family_records add constraint family_records_kind_check check (kind in ('word', 'event', 'question'));
 create index if not exists family_records_pull on public.family_records (space, server_at);
 
 -- 사진 게시물 (사진 파일은 Cloudflare R2, 여기엔 글·태그·사진 이름)
@@ -89,7 +92,7 @@ begin
   delete from family_members where space = p_space and device = p_target and role = 'guest';
 end $$;
 
--- 한마디·기념일
+-- 한마디·질문·기념일
 create or replace function public.family_records_pull(p_space text, p_device text, p_since timestamptz)
 returns setof public.family_records
 language sql stable security definer set search_path = public as $$
@@ -107,7 +110,7 @@ begin
   insert into family_records (space, id, kind, author, data, deleted, updated_at, server_at)
   select p_space, r->>'id', r->>'kind', p_device, r->'data', coalesce((r->>'deleted')::boolean, false), (r->>'updated_at')::bigint, now()
   from jsonb_array_elements(p_rows) r
-  where r->>'kind' in ('word', 'event')
+  where r->>'kind' in ('word', 'event', 'question')
   on conflict (space, id) do update
     set data = excluded.data, deleted = excluded.deleted, updated_at = excluded.updated_at, server_at = now()
     where family_records.updated_at < excluded.updated_at
