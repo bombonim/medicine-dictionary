@@ -1,4 +1,4 @@
-// 우리가족 — 안드로이드 앱
+// 평호경현보미윤성 — 안드로이드 앱
 // 웹 앱(https://bombonim.github.io/medicine-dictionary/family/)을 그대로 띄우고,
 // 사진을 고를 때는 앱이 직접 "갤러리 / 카메라 / 파일" 선택 창을 보여 줍니다.
 // 오늘의 한마디·생일·기념일 알림은 웹 앱이 일정을 넘겨 주면 휴대폰 안에서 예약합니다.
@@ -20,9 +20,9 @@ const String appUrl = 'https://bombonim.github.io/medicine-dictionary/family/';
 const String appHost = 'bombonim.github.io';
 const MethodChannel picker = MethodChannel('family/picker');
 
-const Color lightBg = Color(0xFFFFF7F5);
-const Color darkBg = Color(0xFF1D1717);
-const Color accent = Color(0xFFE9667A);
+const Color lightBg = Color(0xFFF3F9FD);
+const Color darkBg = Color(0xFF141B21);
+const Color accent = Color(0xFF3D9FDC);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -61,7 +61,7 @@ Future<void> initNotifications() async {
 const NotificationDetails reminderDetails = NotificationDetails(
   android: AndroidNotificationDetails(
     'family-reminders',
-    '우리가족 알림',
+    '평호경현보미윤성 알림',
     channelDescription: '오늘의 한마디, 질문 차례, 생일·기념일 알림',
     importance: Importance.high,
     priority: Priority.high,
@@ -115,7 +115,7 @@ class FamilyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '우리가족',
+      title: '평호경현보미윤성',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: accent, useMaterial3: true, brightness: Brightness.light),
       darkTheme: ThemeData(colorSchemeSeed: accent, useMaterial3: true, brightness: Brightness.dark),

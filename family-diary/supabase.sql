@@ -1,4 +1,4 @@
--- 우리가족: 가족 공유 (호스트 + 가족 최대 10명)
+-- 평호경현보미윤성: 가족 공유 (최대 4명)
 -- 참이의 하루와 같은 Supabase 프로젝트의 SQL Editor에서 한 번 실행하세요. 여러 번 실행해도 괜찮아요.
 -- 테이블 이름이 family_ 로 시작해서 참이의 하루(chami_) 기록과 섞이지 않아요.
 
@@ -50,7 +50,7 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from family_members where space = p_space and device = p_device);
 $$;
 
--- 등록: 코드를 만든 기기는 호스트, 코드로 들어온 기기는 가족(최대 10명)
+-- 등록: 코드를 만든 기기는 호스트, 코드로 들어온 기기는 가족(모두 합쳐 최대 4명)
 create or replace function public.family_register(p_space text, p_device text, p_name text, p_join boolean)
 returns setof public.family_members
 language plpgsql security definer set search_path = public as $$
@@ -69,7 +69,7 @@ begin
       insert into family_members (space, device, name, role) values (p_space, p_device, trim(p_name), 'host');
     elsif not p_join then
       raise exception 'code taken';
-    elsif n >= 10 then
+    elsif n >= 4 then
       raise exception 'family full';
     else
       insert into family_members (space, device, name, role) values (p_space, p_device, trim(p_name), 'guest');

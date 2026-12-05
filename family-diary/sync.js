@@ -1,6 +1,6 @@
 'use strict';
 /* ---------- 가족 공유 (Supabase + Cloudflare R2) ----------
-   한 사람이 가족 코드를 만들고, 가족들이 그 코드로 등록해요 (최대 10명).
+   한 사람이 가족 코드를 만들고, 가족들이 그 코드로 등록해요 (최대 4명).
    - 한마디·사진 게시물·내가 정한 질문: 쓴 사람만 수정·삭제
    - 생일·기념일: 누구나 추가·수정·삭제
    - 사진 파일은 R2(Worker 거침). WORKER_URL이 비어 있으면 한마디와 기념일만 공유
@@ -9,7 +9,7 @@
 const SUPA_URL = 'https://uioylmrhsewjddtshclu.supabase.co';
 const SUPA_KEY = 'sb_publishable_kJC0Vj-S_UgxBDcx5oZUAA_TDeXQMEO'; // 공개용 키 (등록된 기기 말고는 아무것도 못 읽음)
 const WORKER_URL = ''; // 가족 사진 창고 주소 (Cloudflare Worker, worker.js). 비어 있으면 사진 게시물은 공유하지 않음
-const MAX_MEMBERS = 10;
+const MAX_MEMBERS = 4; // 아빠·엄마·보미·윤성
 const SHARE_KEY = 'family-share';
 const PENDING_KEY = 'family-share-pending';
 const PENDING_POSTS_KEY = 'family-share-pending-posts';

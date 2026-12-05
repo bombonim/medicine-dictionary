@@ -138,8 +138,8 @@ function eventCalMarks(ds) {
   return h('span', { class: 'cal-ev' }, [...new Set(evs.map(eventIcon))].slice(0, 2).join(''));
 }
 function eventCalLabel(ds) {
-  const evs = eventsOn(ds);
-  return evs.length ? ', ' + evs.map(eventName).join(', ') : '';
+  const names = [...holidaysOn(ds), ...eventsOn(ds).map(eventName)];
+  return names.length ? ', ' + names.join(', ') : '';
 }
 // ds가 있으면 그 날 기준(캘린더), 없으면 다음에 오는 날 기준(목록)
 function eventRow(ev, ds) {
@@ -154,11 +154,36 @@ function eventRow(ev, ds) {
   return h('button', { class: 'h-item', onclick: () => openEventSheet(ev) },
     h('span', { class: 'h-main row' }, h('span', { class: 'ev-icon' }, eventIcon(ev)),
       h('span', { class: 'h-main' }, h('b', {}, eventName(ev)), sub ? h('small', {}, sub) : null)),
-    when ? h('span', { class: 'dday' + (n === 0 ? ' today' : n < 0 ? ' none' : n <= 7 ? ' soon' : '') }, ddayLabel(when)) : null);
+    when && !(ds && n < 0) ? h('span', { class: 'dday' + (n === 0 ? ' today' : n < 0 ? ' none' : n <= 7 ? ' soon' : '') }, ddayLabel(when)) : null);
 }
 function eventDayBlock(ds) {
   const evs = eventsOn(ds);
-  return evs.length ? h('div', { class: 'card list cal-block' }, evs.map(ev => eventRow(ev, ds))) : null;
+  const hols = holidaysOn(ds).filter((n, i, a) => a.indexOf(n) === i);
+  if (!evs.length && !hols.length) return null;
+  return h('div', { class: 'card list cal-block' },
+    hols.map(n => h('div', { class: 'h-item' },
+      h('span', { class: 'h-main row' }, h('span', { class: 'ev-icon hol' }, '🇰🇷'), h('span', { class: 'h-main' }, h('b', {}, n))),
+      h('span', { class: 'hol-tag' }, '공휴일'))),
+    evs.map(ev => eventRow(ev, ds)));
+}
+
+/* ---------- 가족 생일 (처음 한 번 넣어 둠, 수정·삭제 가능) ----------
+   모든 휴대폰에서 같은 id를 써서 가족 공유를 켜도 두 번 생기지 않아요. */
+const FAMILY_BIRTHDAYS = [
+  { id: 'bd-pyeongho', title: '아빠', month: 10, day: 15 },
+  { id: 'bd-kyunghyun', title: '엄마', month: 4, day: 30 },
+  { id: 'bd-bomi', title: '보미', month: 3, day: 15 },
+  { id: 'bd-yunseong', title: '윤성', month: 4, day: 3 },
+];
+async function seedBirthdays() {
+  try { if (localStorage.getItem('family-seeded-birthdays')) return; } catch { return; }
+  for (const b of FAMILY_BIRTHDAYS) {
+    if (state.events.some(e => e.id === b.id)) continue;
+    const rec = { ...b, kind: 'birthday', lunar: false, leap: false, year: null, yearly: true, createdAt: 1, updatedAt: 1 };
+    await DB.events.put(rec);
+    state.events = [...state.events, rec];
+  }
+  try { localStorage.setItem('family-seeded-birthdays', '1'); } catch {}
 }
 $('#cal-events').addEventListener('click', openEventList);
 

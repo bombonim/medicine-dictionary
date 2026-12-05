@@ -107,36 +107,7 @@ function tomorrowQuestionBox({ home = false } = {}) {
       h('small', {}, set ? '내일 공개돼요' : '정하지 않으면 기본 질문이 나와요')));
 }
 
-/* ---------- 홈 위쪽: 오늘의 기념일 + 오늘의 한마디 ---------- */
-function renderHomeToday() {
-  const box = $('#home-today');
-  const ds = todayStr();
-  const parts = [];
-  const todayEv = eventsOn(ds);
-  if (todayEv.length) {
-    parts.push(h('div', { class: 'card ev-banner', onclick: () => openDay(ds) },
-      h('span', { class: 'ev-banner-icon' }, eventIcon(todayEv[0])),
-      h('div', {}, h('b', {}, `오늘은 ${todayEv.map(eventName).join(', ')}${ieyo(eventName(todayEv[todayEv.length - 1]))}`),
-        h('small', {}, todayEv.map(ev => eventCount(ev, ds)).filter(Boolean).join(' · ') || '축하해요!'))));
-  } else {
-    // 일주일 안에 다가오는 날
-    const soon = [];
-    for (let i = 1; i <= 7; i++) {
-      const d = new Date(); d.setDate(d.getDate() + i);
-      const dd = toDateStr(d);
-      for (const ev of eventsOn(dd)) soon.push({ ev, dd });
-    }
-    if (soon.length) {
-      const { ev, dd } = soon[0];
-      parts.push(h('div', { class: 'card ev-banner soft', onclick: () => openDay(dd) },
-        h('span', { class: 'ev-banner-icon' }, eventIcon(ev)),
-        h('div', {}, h('b', {}, `${eventName(ev)} ${ddayLabel(dd)}`),
-          h('small', {}, fmtDate(dd) + (soon.length > 1 ? ` 외 ${soon.length - 1}개` : '')))));
-    }
-  }
-  if (state.loaded) parts.push(todayWordCard({ home: true }));
-  box.replaceChildren(...parts);
-}
+/* ---------- 캘린더 그 날로 (알림에서) ---------- */
 function openDay(ds) {
   const d = parseDate(ds);
   state.calMonth = new Date(d.getFullYear(), d.getMonth(), 1);

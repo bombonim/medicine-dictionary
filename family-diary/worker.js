@@ -1,4 +1,4 @@
-// 우리가족: 사진 창고 문지기 (Cloudflare Worker + R2)
+// 평호경현보미윤성: 사진 창고 문지기 (Cloudflare Worker + R2)
 // 설정: 새 Worker(예: family-photos)를 만들고, Bindings에 R2 bucket "family-photos"를 변수 이름 PHOTOS 로 연결하세요.
 // 가족 멤버인지, 게시물을 쓴 사람인지는 Supabase에 물어봅니다 (supabase.sql의 family_photo_access).
 

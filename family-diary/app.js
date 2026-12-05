@@ -155,7 +155,7 @@ function actionSheet(title, actions) {
 }
 
 /* ---------- 탭 ---------- */
-const TITLES = { home: '우리가족', posts: '게시물', calendar: '캘린더', words: '오늘의 한마디', more: '더보기' };
+const TITLES = { home: '평호경현보미윤성', posts: '게시물', calendar: '캘린더', words: '오늘의 한마디', more: '더보기' };
 function setView(v, { keepScroll = true } = {}) {
   state.scroll[state.view] = window.scrollY;
   state.view = v;
@@ -169,7 +169,7 @@ function setView(v, { keepScroll = true } = {}) {
 function renderView() {
   const v = state.view;
   $('#subtitle').textContent = v === 'home' && state.posts.length ? `기록 ${state.posts.length}개` : '';
-  if (v === 'home') { renderHomeToday(); renderFeed(); }
+  if (v === 'home') renderFeed();
   else if (v === 'posts') renderPosts();
   else if (v === 'calendar') renderCalendar();
   else if (v === 'words') renderWords();
@@ -376,13 +376,15 @@ function renderCalendar() {
       if (!bg || !photos.includes(bg)) { bg = photos[Math.floor(Math.random() * photos.length)]; state.calBg.set(ds, bg); }
     }
     const dow = (first + d - 1) % 7;
+    const hol = holidayShort(ds);
     cells.push(h('button', {
-      class: ['cal-cell', posts.length && 'has', ds === today && 'today', ds === state.calSelected && 'selected', dow === 0 && 'sun', dow === 6 && 'sat'].filter(Boolean).join(' '),
+      class: ['cal-cell', posts.length && 'has', ds === today && 'today', ds === state.calSelected && 'selected', dow === 0 && 'sun', dow === 6 && 'sat', hol && 'holiday'].filter(Boolean).join(' '),
       'data-date': ds, 'aria-label': `${mo + 1}월 ${d}일${posts.length ? `, 기록 ${posts.length}개` : ''}${eventCalLabel(ds)}`,
       onclick: () => selectDay(ds),
     },
       bg ? h('span', { class: 'cal-bg', style: `background-image:url("${blobURL(bg.thumb || bg.blob)}")` }) : null,
       h('span', { class: 'cal-num' }, d),
+      hol ? h('span', { class: 'cal-hol' }, hol) : null,
       posts.length > 1 ? h('span', { class: 'cal-badge' }, posts.length) : null,
       eventCalMarks(ds)));
   }
@@ -463,7 +465,7 @@ $('#btn-export').addEventListener('click', async () => {
   let shareInfo = null;
   try { shareInfo = { device: JSON.parse(localStorage.getItem('family-device')), share: JSON.parse(localStorage.getItem('family-share')) }; } catch {}
   const json = JSON.stringify({ app: 'family-diary', version: 1, exportedAt: new Date().toISOString(), posts, words: state.words, events: state.events, questions: state.questions, shareInfo });
-  const name = `우리가족-백업-${todayStr()}.json`;
+  const name = `평호경현보미윤성-백업-${todayStr()}.json`;
   // 안드로이드 앱 안에서는 앱에 넘겨서 저장(공유 창)
   if (window.FamilyApp && window.FamilyApp.postMessage) { window.FamilyApp.postMessage('backup:' + name + '\n' + json); return; }
   const file = new File([json], name, { type: 'application/json' });
@@ -697,6 +699,7 @@ async function loadPosts() {
   state.words = words;
   state.events = events;
   state.questions = questions;
+  await seedBirthdays();
   sortPosts();
   state.calBg.clear();
   state.loaded = true;
