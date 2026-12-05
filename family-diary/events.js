@@ -1,11 +1,12 @@
 'use strict';
 /* ---------- 생일 · 기념일 · 일정 ----------
-   기록: { id, kind: 'birthday'|'anniv'|'event', title, lunar, leap, year|null, month, day, yearly, createdAt, updatedAt }
+   기록: { id, kind: 'birthday'|'anniv'|'memorial'|'event', title, lunar, leap, year|null, month, day, yearly, createdAt, updatedAt }
    음력은 브라우저의 중국력(Intl, ca-chinese)으로 양력 날짜를 찾아요. 한국 음력과는 아주 드물게 하루 차이가 날 수 있어요. */
 
 const EVENT_KINDS = {
   birthday: { name: '생일', icon: '🎂', placeholder: '누구의 생일인가요? (예: 엄마)' },
   anniv: { name: '기념일', icon: '💝', placeholder: '예: 결혼기념일' },
+  memorial: { name: '제사', icon: '🕯️', placeholder: '예: 할머니 (→ 할머니 제사)' },
   event: { name: '일정', icon: '📌', placeholder: '예: 가족 여행' },
 };
 
@@ -115,28 +116,39 @@ function ieyo(word) {
   if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '이에요' : '예요';
   return '이에요';
 }
-const eventName = ev => (ev.kind === 'birthday' ? `${ev.title} 생일` : ev.title);
+// 제사는 '할머니'라고만 적어도 '할머니 제사'로 (이미 제사·기일·추도가 들어 있으면 그대로)
+const eventName = ev => (ev.kind === 'birthday' ? `${ev.title} 생일`
+  : ev.kind === 'memorial' && !/제사|기일|추도|추모/.test(ev.title) ? `${ev.title} 제사` : ev.title);
+// 캘린더 칸에 들어갈 짧은 이름 (생일·제사는 사람 이름만)
+const eventShort = ev => (ev.kind === 'memorial' ? ev.title.replace(/\s*(제사|기일|추도식?|추모일?)$/, '') || ev.title : ev.title);
 const eventIcon = ev => (EVENT_KINDS[ev.kind] || EVENT_KINDS.event).icon;
 function eventDateText(ev) {
   const base = `${ev.lunar ? '음력 ' : ''}${ev.leap && ev.lunar ? '윤' : ''}${ev.month}월 ${ev.day}일`;
   if (!ev.yearly) return `${ev.year}년 ${base}`;
   return ev.kind === 'birthday' ? base : `${base} · 매년`; // 생일은 태어난 해 없이 '몇 번째 생일'만
 }
-// 그 날이 몇 번째인지 (생일: 만 나이, 기념일: N주년)
+// 그 날이 몇 번째인지 (생일: N번째 생일, 기념일: N주년, 제사: N주기)
 function eventCount(ev, ds) {
   if (!ev.yearly || !ev.year) return '';
   const y = ev.lunar ? Lunar.of(...ds.split('-').map(Number)).y : Number(ds.slice(0, 4));
   const n = y - ev.year;
   if (n <= 0) return ev.kind === 'birthday' && n === 0 ? '태어난 날' : '';
-  return ev.kind === 'birthday' ? `${n}번째 생일` : ev.kind === 'anniv' ? `${n}주년` : `${n}년째`;
+  return ev.kind === 'birthday' ? `${n}번째 생일` : ev.kind === 'anniv' ? `${n}주년` : ev.kind === 'memorial' ? `${n}주기` : `${n}년째`;
 }
 
 /* ---------- 캘린더 연동 (app.js가 부름) ---------- */
+// 생일·제사는 '🎂아빠'처럼 이모지 + 이름, 나머지는 이모지만
+const NAMED_KINDS = ['birthday', 'memorial'];
 function eventCalMarks(ds) {
-  const icons = [...new Set(eventsOn(ds).map(eventIcon))];
+  const evs = eventsOn(ds);
+  const named = evs.filter(ev => NAMED_KINDS.includes(ev.kind))
+    .sort((a, b) => NAMED_KINDS.indexOf(a.kind) - NAMED_KINDS.indexOf(b.kind) || (a.year || 9999) - (b.year || 9999));
+  const icons = [...new Set(evs.filter(ev => !named.includes(ev)).map(eventIcon))];
   if (pollsDueOn(ds).length) icons.push('🗳️');
-  if (!icons.length) return null;
-  return h('span', { class: 'cal-ev' }, icons.slice(0, 2).join(''));
+  if (!named.length && !icons.length) return null;
+  return h('span', { class: 'cal-ev' },
+    named.slice(0, 2).map(ev => h('span', { class: 'cal-name' }, eventIcon(ev), h('b', {}, eventShort(ev)))),
+    icons.length ? h('span', { class: 'cal-icons' }, icons.slice(0, named.length ? 1 : 2).join('')) : null);
 }
 function eventCalLabel(ds) {
   const names = [...holidaysOn(ds), ...eventsOn(ds).map(eventName), ...pollsDueOn(ds).map(p => '투표 마감 ' + p.question)];
@@ -203,7 +215,10 @@ function renderEventList() {
     return;
   }
   const today = todayStr();
-  const withNext = state.events.map(ev => ({ ev, next: nextOccurrence(ev, today) }));
+  // 생일은 날짜순이 아니라 나이순(아빠 → 엄마 → 보미 → 윤성)으로 따로 모아 보여 줘요
+  const age = ev => (ev.year || 9999) * 10000 + ev.month * 100 + ev.day;
+  const bdays = state.events.filter(ev => ev.kind === 'birthday' && ev.yearly).sort((a, b) => age(a) - age(b));
+  const withNext = state.events.filter(ev => !bdays.includes(ev)).map(ev => ({ ev, next: nextOccurrence(ev, today) }));
   const coming = withNext.filter(x => x.next).sort((a, b) => a.next.localeCompare(b.next));
   // 지난 일정은 한 달 전까지만
   const monthAgo = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return toDateStr(d); })();
@@ -211,7 +226,7 @@ function renderEventList() {
     .filter(x => x.last >= monthAgo).sort((a, b) => b.last.localeCompare(a.last));
   const section = (title, rows) => rows.length ? [h('h2', { class: 'section-title' }, title),
     h('div', { class: 'card list' }, rows.map(({ ev }) => eventRow(ev, null)))] : [];
-  body.replaceChildren(...section('다가오는 날', coming), ...section('지난 일정', past));
+  body.replaceChildren(...section('가족 생일', bdays.map(ev => ({ ev }))), ...section('다가오는 날', coming), ...section('지난 일정', past));
 }
 function openEventList() {
   renderEventList();
@@ -270,21 +285,23 @@ function openEventSheet(ev = null, preset = {}) {
     kindSeg.replaceChildren(...Object.entries(EVENT_KINDS).map(([k, x]) =>
       h('button', { class: v.kind === k ? 'on' : '', onclick: () => {
         const was = v.kind; v.kind = k;
-        if (!ev && was !== k) yearly.checked = k !== 'event';
+        if (!ev && was !== k) { yearly.checked = k !== 'event'; v.lunar = k === 'memorial' && Lunar.ok; fillDays(); }
+        if (k === 'event' && v.lunar) { v.lunar = false; fillDays(); } // 일정은 양력만
         paint();
       } }, `${x.icon} ${x.name}`)));
     title.placeholder = EVENT_KINDS[v.kind].placeholder;
-    calSeg.hidden = !Lunar.ok;
+    calSeg.hidden = !Lunar.ok || v.kind === 'event'; // 일정은 양력/음력 고르지 않음
     calSeg.replaceChildren(...[['양력', false], ['음력', true]].map(([t, l]) =>
       h('button', { class: v.lunar === l ? 'on' : '', onclick: () => { v.lunar = l; fillDays(); paint(); } }, t)));
     leapRow.hidden = !v.lunar;
-    year.placeholder = yearly.checked ? (v.kind === 'birthday' ? '예: 1996' : '처음 해 (선택)') : '연도';
+    year.placeholder = yearly.checked ? (v.kind === 'birthday' ? '예: 1996' : v.kind === 'memorial' ? '돌아가신 해 (선택)' : '처음 해 (선택)') : '연도';
     placeYear();
     updatePreview();
   }
   function current() {
     const y = Number(year.value) || null;
-    return { kind: v.kind, title: title.value.trim(), lunar: !!v.lunar, leap: !!v.lunar && leap.checked,
+    const lunar = !!v.lunar && v.kind !== 'event';
+    return { kind: v.kind, title: title.value.trim(), lunar, leap: lunar && leap.checked,
       year: y, month: Number(month.value), day: Number(day.value), yearly: yearly.checked };
   }
   function updatePreview() {

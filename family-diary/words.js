@@ -230,18 +230,24 @@ function openQuestionSheet(ds) {
   const count = h('small', {}, '');
   const upd = () => { count.textContent = `${text.value.length}/80`; };
   text.addEventListener('input', upd); upd();
-  // 기본 질문 중에서 골라도 돼요
-  let k = mod(dayNum(ds), QUESTIONS.length);
-  const pick = h('button', { class: 'chip pick' }, '');
-  const showPick = () => { pick.textContent = '💡 ' + QUESTIONS[k]; };
-  pick.addEventListener('click', () => { text.value = QUESTIONS[k]; upd(); });
-  const shuffle = h('button', { class: 'text-btn shuffle', onclick: () => { k = Math.floor(Math.random() * QUESTIONS.length); showPick(); } }, '🔄 다른 추천');
-  showPick();
+  // 기본 질문 중에서 5개씩 추천, '다른 추천'을 누르면 새로 5개 (방금 본 것과 겹치지 않게)
+  const PICKS = 5;
+  const picks = h('div', { class: 'q-picks' });
+  let shown = new Set();
+  const showPicks = () => {
+    const pool = QUESTIONS.filter(q => !shown.has(q) && q !== text.value.trim());
+    const next = [];
+    while (next.length < PICKS && pool.length) next.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    shown = new Set(next);
+    picks.replaceChildren(...next.map(q => h('button', { class: 'chip pick', onclick: () => { text.value = q; upd(); } }, '💡 ' + q)));
+  };
+  const shuffle = h('button', { class: 'text-btn shuffle', onclick: showPicks }, '🔄 다른 추천');
+  showPicks();
   $('#qs-body').replaceChildren(
     h('p', { class: 'ws-q' }, `${fmtDate(ds)}의 질문`),
     h('p', { class: 'share-desc flush' }, '내일 가족 모두가 이 질문에 한마디씩 답해요. 오늘 안에는 몇 번이든 바꿀 수 있어요.'),
     h('label', { class: 'field' }, h('span', { class: 'field-label' }, '질문 ', count), text),
-    h('div', { class: 'field' }, h('span', { class: 'field-label' }, '추천 질문 (누르면 넣어져요)', shuffle), h('div', { class: 'chips' }, pick)),
+    h('div', { class: 'field' }, h('span', { class: 'field-label' }, '추천 질문 (누르면 넣어져요)', shuffle), picks),
     ...(cur ? [h('button', { class: 'text-btn danger-link', onclick: () => saveQuestion('') }, '기본 질문으로 되돌리기')] : []));
   qs.text = text;
   if (!$('#qsheet').classList.contains('open')) openSheet($('#qsheet'));

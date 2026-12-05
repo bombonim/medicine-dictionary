@@ -31,7 +31,7 @@ function renderPollButton() {
   const btn = $('#cal-polls');
   const open = pollsOpen();
   const todo = open.filter(p => !myVote(p)).length;
-  btn.replaceChildren('🗳️ 투표', open.length ? h('span', { class: 'poll-count' + (todo ? ' todo' : '') }, todo ? `${todo}개 기다려요` : `${open.length}개 진행 중`) : null);
+  btn.replaceChildren('🗳️ 투표', ...(open.length ? [h('span', { class: 'poll-count' + (todo ? ' todo' : '') }, todo ? `${todo}개 기다려요` : `${open.length}개 진행 중`)] : []));
 }
 $('#cal-polls').addEventListener('click', openPollList);
 
