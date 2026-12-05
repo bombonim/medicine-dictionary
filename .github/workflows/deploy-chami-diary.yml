@@ -1,4 +1,8 @@
-name: Deploy 참이의 하루 (GitHub Pages)
+name: Deploy 참이의 하루 + 가족이 보약 (GitHub Pages)
+
+# 한 저장소에는 Pages 사이트가 하나라서 두 앱을 같이 올려요.
+#   참이의 하루: https://<사용자명>.github.io/<저장소명>/
+#   가족이 보약: https://<사용자명>.github.io/<저장소명>/family/
 
 on:
   workflow_dispatch:
@@ -7,6 +11,8 @@ on:
       - main
     paths:
       - 'chami-diary/**'
+      - 'family-diary/**'
+      - '.github/workflows/deploy-chami-diary.yml'
 
 permissions:
   contents: read
@@ -26,8 +32,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Put both apps together
+        run: |
+          mkdir -p _site
+          cp -r chami-diary/. _site/
+          mkdir -p _site/family
+          cp -r family-diary/. _site/family/
+          rm -f _site/worker.js _site/family/worker.js _site/*.sql _site/family/*.sql
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: chami-diary
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
