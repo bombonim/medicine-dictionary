@@ -1,0 +1,88 @@
+name: Build 우리가족 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - claude/family-app-development-3qwel6
+    paths:
+      - 'family-app/**'
+      - '.github/workflows/build-family-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: family-app
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Create Android project
+        run: flutter create --platforms=android --project-name family_diary --org com.bombonim .
+
+      - name: Install dependencies
+        run: |
+          flutter pub add webview_flutter webview_flutter_android image_picker path_provider "share_plus:^10.1.4" "flutter_local_notifications:^19.0.0" timezone
+          flutter pub get
+
+      - name: Apply app settings (name, permissions, icon, gallery picker, notifications, signing)
+        env:
+          # 참이의 하루와 같은 서명 키를 써요 (앱 ID가 달라서 두 앱이 따로 설치돼요)
+          CHAMI_KEYSTORE_B64: ${{ secrets.CHAMI_KEYSTORE_B64 }}
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="family_diary"/android:label="우리가족"/' "$MANIFEST"
+          grep -q 'android.permission.INTERNET' "$MANIFEST" || \
+            sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$MANIFEST"
+          ACTIVITY=$(find android/app/src/main -name MainActivity.kt | head -n 1)
+          cp android-overrides/MainActivity.kt "$ACTIVITY"
+          cp -r android-overrides/res/. android/app/src/main/res/
+          if [ -n "$CHAMI_KEYSTORE_B64" ]; then
+            echo "$CHAMI_KEYSTORE_B64" | base64 -d > android/app/chami-release.jks
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "::error::CHAMI_KEYSTORE_B64 secret is missing; refusing to publish a debug-signed APK"
+            exit 1
+          fi
+          python3 android-overrides/patch_android.py
+
+      - name: Check Dart code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+
+      - name: Build APK
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk family-diary.apk
+
+      - name: Upload APK (Actions artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-diary-apk
+          path: family-app/family-diary.apk
+
+      - name: Publish APK download link (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: family-app
+          name: 우리가족 안드로이드 앱
+          body: 휴대폰에서 아래 family-diary.apk 를 눌러 내려받아 설치하세요.
+          make_latest: false
+          files: family-app/family-diary.apk
