@@ -13,13 +13,22 @@ const STATUS = {
   bad: { label: '안좋음', icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 16c1-1.4 2.2-2 3.5-2s2.5.6 3.5 2M9 9.5h.01M15 9.5h.01"/></svg>' },
 };
 const SYMPTOMS = ['구토', '설사', '기침', '재채기', '식욕부진', '무기력', '가려움', '눈곱', '절뚝임', '변비', '발열'];
-const UNITS = ['개', 'g', '조각', '스푼', '봉지', 'ml'];
+const UNITS = ['개', '캔', 'g', '조각', '스푼', '봉지', 'ml'];
+// 칼로리: 자동급식기 사료(리브클리어) 하루 4번 12g 기준 + 22시 습식 50kcal 고정
+const FEED = { name: '리브클리어', kcalPerG: 3.7, times: ['07:00', '11:00', '15:00', '19:00'], baseG: 12, wet: { time: '22:00', kcal: 50 } };
+const FEED_BASE_KCAL = FEED.baseG * FEED.times.length * FEED.kcalPerG; // 48g = 177.6kcal
+// 간식 탭 기록 중 클로버케이크 닭·참치만 칼로리에 넣음
+const CANS = [
+  { key: 'chicken', name: '클로버케이크 닭', short: '닭', kcal: 28, re: /닭/ },
+  { key: 'tuna', name: '클로버케이크 참치', short: '참치', kcal: 37, re: /참치/ },
+];
 // 맛동산(대변) 상태 → 색: good 초록, normal 노랑, bad 빨강
 const POOP = { normal: { label: '정상', tone: 'good' }, soft: { label: '무른변', tone: 'normal' }, diarrhea: { label: '설사', tone: 'bad' }, hard: { label: '딱딱함', tone: 'normal' } };
 const SYRINGE = '<svg viewBox="0 0 24 24"><path d="M18 2l4 4M20 4l-9.5 9.5M14 6l4 4M7.5 16.5L4 20M9 11l4 4-4.5 4.5a1.4 1.4 0 0 1-2 0l-2-2a1.4 1.4 0 0 1 0-2z"/></svg>';
 
 const hs = {
-  seg: (() => { try { return localStorage.getItem('chami-health-seg') || 'weight'; } catch { return 'weight'; } })(),
+  seg: (() => { try { const s = localStorage.getItem('chami-health-seg') || 'weight'; return s === 'condition' ? 'calorie' : s; } catch { return 'weight'; } })(),
+  calDate: null,
   range: 90,
   vaxOpen: null,
 };
@@ -77,7 +86,7 @@ $$('#health-seg button').forEach(b => b.addEventListener('click', () => {
 function renderHealth() {
   $$('#health-seg button').forEach(b => b.classList.toggle('active', b.dataset.seg === hs.seg));
   const body = $('#health-body');
-  const fn = { weight: renderWeight, snack: renderSnack, potty: renderPotty, condition: renderCondition, vaccine: renderVaccine }[hs.seg] || renderWeight;
+  const fn = { weight: renderWeight, snack: renderSnack, potty: renderPotty, calorie: renderCalorie, condition: renderCondition, vaccine: renderVaccine }[hs.seg] || renderWeight;
   body.replaceChildren(...fn().filter(Boolean));
   if (hs.seg === 'weight') drawWeightChart();
 }
@@ -262,6 +271,111 @@ function renderPotty() {
       r.time ? h('span', { class: 'h-time' }, r.time) : null,
       ...pottyLines(r),
       r.memo ? h('p', { class: 'memo' }, r.memo) : null))));
+  return out;
+}
+
+/* 칼로리 */
+const kc = n => (Math.round(n * 10) / 10).toLocaleString('ko-KR', { maximumFractionDigits: 1 });
+const feedRec = ds => H('feed').find(r => r.date === ds);
+function feedGrams(ds) {
+  const r = feedRec(ds);
+  return r && Array.isArray(r.grams) && r.grams.length === FEED.times.length ? r.grams : FEED.times.map(() => FEED.baseG);
+}
+const isCan = (r, c) => { const n = (r.name || '').replace(/\s/g, ''); return n.includes('클로버케이크') && c.re.test(n) && r.unit !== 'g' && r.unit !== 'ml'; };
+const canRecs = (ds, c) => H('snack').filter(r => r.date === ds && isCan(r, c));
+function calorieOf(ds) {
+  const grams = feedGrams(ds);
+  const g = grams.reduce((a, b) => a + b, 0);
+  const feed = g * FEED.kcalPerG;
+  const cans = CANS.map(c => { const count = canRecs(ds, c).reduce((n, r) => n + (r.amount || 0), 0); return { ...c, count, total: count * c.kcal }; });
+  const snack = cans.reduce((n, c) => n + c.total, 0);
+  const total = feed + FEED.wet.kcal + snack;
+  const target = FEED_BASE_KCAL + FEED.wet.kcal;
+  return { grams, g, feed, cans, snack, total, target, remain: target - total };
+}
+let feedSaveTimer = null;
+function adjustFeed(ds, i, d) {
+  const grams = [...feedGrams(ds)];
+  grams[i] = Math.max(0, Math.min(40, grams[i] + d));
+  const rec = { ...(feedRec(ds) || { id: 'feed-' + ds, kind: 'feed', date: ds, memo: '' }), grams };
+  state.health = state.health.filter(r => r.id !== rec.id);
+  state.health.push(rec);
+  renderHealth();
+  // 여러 번 누를 때는 멈춘 뒤 한 번만 저장(공유도 한 번만)
+  clearTimeout(feedSaveTimer);
+  feedPending = rec;
+  feedSaveTimer = setTimeout(flushFeed, 700);
+}
+let feedPending = null;
+function flushFeed() {
+  clearTimeout(feedSaveTimer);
+  if (feedPending) { const rec = feedPending; feedPending = null; saveHealth(rec); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushFeed(); });
+async function changeCans(ds, c, d) {
+  if (d > 0) {
+    await saveHealth({ id: uid(), kind: 'snack', date: ds, name: c.name, amount: 1, unit: '캔', memo: '' });
+  } else {
+    const last = canRecs(ds, c).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+    if (!last) return;
+    if ((last.amount || 0) > 1) await saveHealth({ ...last, amount: last.amount - 1 });
+    else await removeHealth(last);
+  }
+  renderHealth();
+}
+function stepper(value, onMinus, onPlus, label) {
+  return h('span', { class: 'stepper' },
+    h('button', { type: 'button', 'aria-label': label + ' 줄이기', onclick: onMinus, html: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' }),
+    h('b', {}, value),
+    h('button', { type: 'button', 'aria-label': label + ' 늘리기', onclick: onPlus, html: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>' }));
+}
+function renderCalorie() {
+  const today = todayStr();
+  const ds = hs.calDate || today;
+  const k = calorieOf(ds);
+  const shift = n => { const d = parseDate(ds); d.setDate(d.getDate() + n); hs.calDate = toDateStr(d); renderHealth(); };
+  const rel = relDay(ds);
+  const out = [h('div', { class: 'cal-nav' },
+    h('button', { class: 'icon-btn', 'aria-label': '전날', onclick: () => shift(-1), html: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>' }),
+    h('button', { class: 'cal-nav-label', onclick: () => { hs.calDate = null; renderHealth(); } }, fmtDate(ds), rel ? h('span', { class: 'rel' }, rel) : null),
+    h('button', { class: 'icon-btn', 'aria-label': '다음날', disabled: ds >= today, onclick: () => shift(1), html: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>' }))];
+
+  // 요약: 총 칼로리와 기준 대비
+  const r = Math.round(k.remain * 10) / 10;
+  const state_ = r > 0 ? 'short' : r < 0 ? 'over' : 'ok';
+  out.push(h('div', { class: 'card h-summary' },
+    h('div', {}, h('small', {}, '총 칼로리'), h('div', { class: 'big' }, kc(k.total), h('span', {}, 'kcal'))),
+    h('div', { class: 'delta' + (state_ === 'short' ? ' up' : state_ === 'over' ? ' down' : '') },
+      state_ === 'ok' ? '딱 맞아요' : `${kc(Math.abs(r))}kcal ${state_ === 'short' ? '부족' : '초과'}`,
+      h('small', {}, `기준 ${kc(k.target)}kcal`))));
+
+  // 부족하면 클로버케이크로 몇 캔인지
+  if (state_ === 'short') {
+    out.push(h('div', { class: 'card kcal-fill' },
+      h('p', {}, h('b', {}, `${kc(r)}kcal`), '를 채우려면'),
+      h('div', { class: 'fill-opts' }, CANS.map(c => h('button', { class: 'fill-opt', onclick: () => changeCans(ds, c, 1) },
+        h('span', {}, c.short), h('b', {}, `약 ${kc(r / c.kcal)}캔`), h('small', {}, `+1캔 기록 · ${c.kcal}kcal`))))));
+  }
+
+  // 사료 4번 (위아래 화살표로 1g씩)
+  const feedRows = FEED.times.map((t, i) => h('div', { class: 'kcal-row' },
+    h('span', { class: 'kcal-time' }, t),
+    h('span', { class: 'kcal-name' }, '사료'),
+    stepper(`${k.grams[i]}g`, () => adjustFeed(ds, i, -1), () => adjustFeed(ds, i, 1), `${t} 사료`),
+    h('span', { class: 'kcal-val' + (k.grams[i] !== FEED.baseG ? ' changed' : '') }, `${kc(k.grams[i] * FEED.kcalPerG)}kcal`)));
+  const feedDiff = k.feed - FEED_BASE_KCAL;
+  out.push(h('h3', { class: 'h-date' }, `사료 · ${FEED.name}`, h('small', { class: 'muted' }, `1g = ${FEED.kcalPerG}kcal`)),
+    h('div', { class: 'card list kcal-card' }, ...feedRows,
+      h('div', { class: 'kcal-row wet' }, h('span', { class: 'kcal-time' }, FEED.wet.time), h('span', { class: 'kcal-name' }, '습식'), h('span', { class: 'kcal-fixed' }, '고정'), h('span', { class: 'kcal-val' }, `${FEED.wet.kcal}kcal`)),
+      h('div', { class: 'kcal-row sum' }, h('span', { class: 'kcal-name' }, `사료 합계 ${k.g}g`, h('small', {}, ` / 기준 ${FEED.baseG * FEED.times.length}g`)),
+        h('span', { class: 'kcal-val' + (feedDiff ? (feedDiff < 0 ? ' minus' : ' plus') : '') }, feedDiff ? `${feedDiff > 0 ? '+' : '−'}${kc(Math.abs(feedDiff))}kcal` : '기준대로'))));
+
+  // 간식: 간식 탭의 클로버케이크 닭·참치 기록
+  out.push(h('h3', { class: 'h-date' }, '간식', h('small', { class: 'muted' }, '간식 탭의 클로버케이크 기록')),
+    h('div', { class: 'card list kcal-card' }, k.cans.map(c => h('div', { class: 'kcal-row' },
+      h('span', { class: 'kcal-name stack' }, c.name, h('small', {}, `${c.kcal}kcal/캔`)),
+      stepper(`${kc(c.count)}캔`, () => changeCans(ds, c, -1), () => changeCans(ds, c, 1), c.name),
+      h('span', { class: 'kcal-val' }, `${kc(c.total)}kcal`)))));
   return out;
 }
 
