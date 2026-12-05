@@ -57,6 +57,12 @@ const ICON = {
   paw: '<svg viewBox="0 0 64 64" class="paw"><path d="M32 54S10 40.5 10 25.5A11.5 11.5 0 0 1 32 19a11.5 11.5 0 0 1 22 6.5C54 40.5 32 54 32 54z"/></svg>',
 };
 
+/* ---------- 가족 (사진에 누가 나왔는지) ---------- */
+const PEOPLE = [
+  { id: 'dad', name: '아빠' }, { id: 'mom', name: '엄마' }, { id: 'bomi', name: '보미' }, { id: 'yunseong', name: '윤성' },
+];
+const personName = id => (PEOPLE.find(p => p.id === id) || {}).name || '';
+
 /* ---------- 상태 ---------- */
 const state = {
   posts: [],
@@ -69,6 +75,7 @@ const state = {
   calSelected: todayStr(),
   calBg: new Map(),
   searchTags: [],
+  person: '',
   postsLayout: (() => { try { return localStorage.getItem('family-posts-layout') || 'grid'; } catch { return 'grid'; } })(),
 };
 
@@ -220,7 +227,21 @@ function postCard(post, { showDate = false } = {}) {
           showDate ? h('span', { class: 'post-date' }, fmtDate(post.date)) : h('span', { class: 'post-time' }, timeLabel(post))),
         menu),
       post.text ? h('p', { class: 'post-text' }, post.text) : null,
+      (post.people || []).length ? h('div', { class: 'post-people' }, PEOPLE.filter(p => post.people.includes(p.id)).map(p =>
+        h('button', { class: 'person-chip', onclick: e => { e.stopPropagation(); showPerson(p.id); } }, p.name))) : null,
       post.tags.length ? tagChips(post.tags, searchByTag) : null));
+}
+// 그 사람이 나온 사진만 게시물 탭에서
+function showPerson(id) {
+  if (sheetStack.length) {
+    const n = sheetStack.length;
+    while (sheetStack.length) hideSheet(sheetStack[sheetStack.length - 1]);
+    history.go(-n);
+  }
+  state.person = id;
+  state.searchTags = [];
+  $('#tag-search').value = '';
+  setView('posts', { keepScroll: false });
 }
 function timeLabel(p) {
   const d = new Date(p.createdAt);
@@ -307,12 +328,16 @@ function renderPosts() {
   const row = q ? [] : counts.filter(([t]) => !sel.includes(t)).slice(0, 30);
   $('#tag-row').replaceChildren(...row.map(([t, n]) => h('button', { class: 'chip', onclick: () => addSearchTag(t) }, '#' + t, h('em', {}, n))));
 
-  const found = sel.length ? state.posts.filter(p => sel.every(t => p.tags.includes(t))) : state.posts;
-  $('#posts-count').textContent = sel.length ? `검색 결과 ${found.length}개` : `전체 게시물 ${found.length}개`;
+  const pf = $('#person-filter');
+  if (!pf.options.length) pf.append(h('option', { value: '' }, '모두'), ...PEOPLE.map(p => h('option', { value: p.id }, p.name)));
+  pf.value = state.person;
+  pf.classList.toggle('on', !!state.person);
+  const found = state.posts.filter(p => sel.every(t => p.tags.includes(t)) && (!state.person || (p.people || []).includes(state.person)));
+  $('#posts-count').textContent = sel.length || state.person ? `${found.length}개` : `전체 게시물 ${found.length}개`;
   $$('.layout-toggle button').forEach(b => b.classList.toggle('on', b.dataset.layout === state.postsLayout));
   const res = $('#posts-results');
   if (!state.posts.length) { res.replaceChildren(emptyState('아직 게시물이 없어요', '+ 버튼으로 우리 가족의 첫 사진을 올려 보세요')); return; }
-  if (!found.length) { res.replaceChildren(h('p', { class: 'muted center pad' }, '선택한 태그를 모두 가진 게시물이 없어요')); return; }
+  if (!found.length) { res.replaceChildren(h('p', { class: 'muted center pad' }, state.person && !sel.length ? `${personName(state.person)} 사진이 아직 없어요` : '조건에 맞는 게시물이 없어요')); return; }
   res.replaceChildren(state.postsLayout === 'grid'
     ? h('div', { class: 'grid' }, found.map(gridItem))
     : h('div', {}, found.map(p => postCard(p, { showDate: true }))));
@@ -335,6 +360,7 @@ function addSearchTag(t) {
   renderPosts();
 }
 $('#tag-search').addEventListener('input', renderPosts);
+$('#person-filter').addEventListener('change', e => { state.person = e.target.value; renderPosts(); });
 $('#tag-search').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
   e.preventDefault();
@@ -519,12 +545,13 @@ $('#btn-install').addEventListener('click', async () => {
 });
 
 /* ---------- 글쓰기 ---------- */
-const cmp = { editing: null, photos: [], tags: [], aiTags: new Map(), labels: new Set(), pending: 0, dirty: false };
+const cmp = { editing: null, photos: [], tags: [], people: new Set(), aiTags: new Map(), labels: new Set(), pending: 0, dirty: false };
 
 function openComposer({ post = null, date = todayStr() } = {}) {
   cmp.editing = post;
   cmp.photos = post ? post.photos.map(p => ({ ...p })) : [];
   cmp.tags = post ? [...post.tags] : [];
+  cmp.people = new Set(post && post.people ? post.people : []);
   cmp.aiTags = new Map();
   cmp.labels = new Set(post && post.ai ? post.ai : []);
   cmp.pending = 0;
@@ -537,6 +564,7 @@ function openComposer({ post = null, date = todayStr() } = {}) {
   updateCount();
   renderCmpPhotos();
   renderCmpTags();
+  renderCmpPeople();
   renderSuggestions();
   $('#composer .sheet-body').scrollTop = 0;
   openSheet($('#composer'));
@@ -554,6 +582,14 @@ function renderCmpPhotos() {
       h('button', { class: 'tile-x', 'aria-label': '사진 빼기', html: ICON.x, onclick: () => { cmp.photos.splice(i, 1); cmp.dirty = true; renderCmpPhotos(); } })), add);
   });
   add.hidden = cmp.photos.length >= 10;
+}
+function renderCmpPeople() {
+  $('#cmp-people').replaceChildren(...PEOPLE.map(p => h('label', { class: 'person-check' + (cmp.people.has(p.id) ? ' on' : '') },
+    h('input', { type: 'checkbox', checked: cmp.people.has(p.id), onchange: e => {
+      if (e.target.checked) cmp.people.add(p.id); else cmp.people.delete(p.id);
+      cmp.dirty = true;
+      renderCmpPeople();
+    } }), p.name)));
 }
 function renderCmpTags() {
   $('#cmp-tags').replaceChildren(...cmp.tags.map((t, i) =>
@@ -660,6 +696,7 @@ $('#cmp-save').addEventListener('click', async () => {
   const post = {
     id: prev ? prev.id : uid(),
     date, text, tags: [...cmp.tags], photos,
+    people: PEOPLE.map(p => p.id).filter(id => cmp.people.has(id)),
     ai: [...cmp.labels].slice(0, 20),
     createdAt: prev ? prev.createdAt : Date.now(),
     updatedAt: Date.now(),

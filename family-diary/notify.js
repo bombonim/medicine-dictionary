@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- 알림 (안드로이드 앱에서만) ----------
    알림 일정은 여기서 만들어 앱(FamilyApp)에 넘기고, 앱이 휴대폰 안에서 예약합니다.
-   - 오늘의 한마디: 매일 정한 시각 (오늘 이미 썼으면 오늘은 건너뜀), 앞으로 60일치
+   - 오늘의 한마디: 매일 저녁 9시 (시각은 더보기에서 바꿀 수 있음), 앞으로 60일치
    - 생일·기념일: 1주일 전 · 전날 · 당일
    - 질문 차례: 내 차례인 날의 전날 (아직 안 정했으면) */
 
@@ -33,7 +33,6 @@ function wordReminders(time) {
     const d = new Date(); d.setDate(d.getDate() + i);
     const ds = toDateStr(d);
     if (atOf(ds, time) <= now) continue;
-    if (i === 0 && myWordOn(ds)) continue;
     out.push({ at: `${ds}T${time}`, title: '오늘의 한마디를 남겨 주세요 ✏️', body: 'Q. ' + questionFor(ds), open: 'word' });
   }
   return out;
@@ -126,7 +125,7 @@ function renderNotify() {
 
   card.replaceChildren(
     h('div', { class: 'n-title' }, '알림'),
-    row('오늘의 한마디', '매일 (오늘 이미 썼으면 울리지 않아요)', s.word.on, v => update(x => { x.word.on = v; }), [
+    row('오늘의 한마디', '매일', s.word.on, v => update(x => { x.word.on = v; }), [
       timeInput(s.word.time, v => update(x => { x.word.time = v; })),
     ]),
     row('내 질문 차례', '차례 전날 (이미 정했으면 울리지 않아요)', s.turn.on, v => update(x => { x.turn.on = v; }), [

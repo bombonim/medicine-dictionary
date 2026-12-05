@@ -441,3 +441,15 @@ button.tq:active { opacity: .75; }
 .cal-hol { position: relative; font-size: 9px; font-weight: 700; color: var(--sun); line-height: 1.1; margin-top: 1px; max-width: 100%; padding: 0 2px; overflow: hidden; white-space: nowrap; text-overflow: clip; }
 .ev-icon.hol { background: var(--bad-soft); }
 .hol-tag { font-size: 12px; font-weight: 800; color: var(--sun); background: var(--bad-soft); padding: 2px 9px; border-radius: 999px; flex: none; }
+
+/* 누가 나왔나요 */
+.people-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.person-check { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; border-radius: 14px; background: var(--chip); color: var(--ink-2); font-weight: 700; cursor: pointer; }
+.person-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.person-check.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.post-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.person-chip { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.person-chip::before { content: "👤 "; font-size: 11px; }
+.posts-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.person-select { appearance: none; -webkit-appearance: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--ink); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398abb9' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px; border: 1.5px solid var(--line); border-radius: 12px; padding: 7px 30px 7px 12px; outline: 0; box-shadow: var(--shadow); }
+.person-select.on { border-color: var(--accent); color: var(--accent); }

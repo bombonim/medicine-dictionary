@@ -170,20 +170,22 @@ function eventDayBlock(ds) {
 /* ---------- 가족 생일 (처음 한 번 넣어 둠, 수정·삭제 가능) ----------
    모든 휴대폰에서 같은 id를 써서 가족 공유를 켜도 두 번 생기지 않아요. */
 const FAMILY_BIRTHDAYS = [
-  { id: 'bd-pyeongho', title: '아빠', month: 10, day: 15 },
-  { id: 'bd-kyunghyun', title: '엄마', month: 4, day: 30 },
-  { id: 'bd-bomi', title: '보미', month: 3, day: 15 },
-  { id: 'bd-yunseong', title: '윤성', month: 4, day: 3 },
+  { id: 'bd-pyeongho', title: '아빠', year: 1961, month: 10, day: 15 },
+  { id: 'bd-kyunghyun', title: '엄마', year: 1962, month: 4, day: 30 },
+  { id: 'bd-bomi', title: '보미', year: 1996, month: 3, day: 15 },
+  { id: 'bd-yunseong', title: '윤성', year: 1998, month: 4, day: 3 },
 ];
+const SEED_VERSION = 2; // 기본값이 바뀌면 올림. 가족이 직접 고친 기록(updatedAt이 큼)은 그대로 둠
 async function seedBirthdays() {
-  try { if (localStorage.getItem('family-seeded-birthdays')) return; } catch { return; }
+  try { if (Number(localStorage.getItem('family-seeded-birthdays')) >= SEED_VERSION) return; } catch { return; }
   for (const b of FAMILY_BIRTHDAYS) {
-    if (state.events.some(e => e.id === b.id)) continue;
-    const rec = { ...b, kind: 'birthday', lunar: false, leap: false, year: null, yearly: true, createdAt: 1, updatedAt: 1 };
+    const old = state.events.find(e => e.id === b.id);
+    if (old && old.updatedAt > SEED_VERSION) continue;
+    const rec = { ...b, kind: 'birthday', lunar: false, leap: false, yearly: true, createdAt: 1, updatedAt: SEED_VERSION };
     await DB.events.put(rec);
-    state.events = [...state.events, rec];
+    state.events = [...state.events.filter(e => e.id !== b.id), rec];
   }
-  try { localStorage.setItem('family-seeded-birthdays', '1'); } catch {}
+  try { localStorage.setItem('family-seeded-birthdays', String(SEED_VERSION)); } catch {}
 }
 $('#cal-events').addEventListener('click', openEventList);
 
@@ -201,7 +203,10 @@ function renderEventList() {
   const today = todayStr();
   const withNext = state.events.map(ev => ({ ev, next: nextOccurrence(ev, today) }));
   const coming = withNext.filter(x => x.next).sort((a, b) => a.next.localeCompare(b.next));
-  const past = withNext.filter(x => !x.next).map(x => ({ ...x, last: lastOccurrence(x.ev) || '' })).sort((a, b) => b.last.localeCompare(a.last));
+  // 지난 일정은 한 달 전까지만
+  const monthAgo = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return toDateStr(d); })();
+  const past = withNext.filter(x => !x.next).map(x => ({ ...x, last: lastOccurrence(x.ev) || '' }))
+    .filter(x => x.last >= monthAgo).sort((a, b) => b.last.localeCompare(a.last));
   const section = (title, rows) => rows.length ? [h('h2', { class: 'section-title' }, title),
     h('div', { class: 'card list' }, rows.map(({ ev }) => eventRow(ev, null)))] : [];
   body.replaceChildren(...section('다가오는 날', coming), ...section('지난 일정', past));

@@ -15,7 +15,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <div id="app">
@@ -43,7 +43,10 @@
         <div id="search-suggest" class="chips suggest"></div>
         <div id="tag-row" class="tag-row"></div>
         <div class="posts-head">
-          <h2 id="posts-count" class="section-title"></h2>
+          <div class="posts-head-left">
+            <select id="person-filter" class="person-select" aria-label="누구 사진 볼까요"></select>
+            <h2 id="posts-count" class="section-title"></h2>
+          </div>
           <div class="layout-toggle" role="group" aria-label="보기 방식">
             <button data-layout="grid" aria-label="모아보기"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
             <button data-layout="list" aria-label="크게 보기"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="11" rx="2"/><path d="M4 19h16"/></svg></button>
@@ -150,6 +153,11 @@
       </label>
 
       <div class="field">
+        <span class="field-label">누가 나왔나요</span>
+        <div id="cmp-people" class="people-pick"></div>
+      </div>
+
+      <div class="field">
         <span class="field-label">태그</span>
         <div class="tag-input">
           <div id="cmp-tags" class="chips"></div>
@@ -219,14 +227,14 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=3"></script>
-  <script src="analyze.js?v=3"></script>
-  <script src="app.js?v=3"></script>
-  <script src="events.js?v=3"></script>
-  <script src="holidays.js?v=3"></script>
-  <script src="questions.js?v=3"></script>
-  <script src="words.js?v=3"></script>
-  <script src="notify.js?v=3"></script>
-  <script src="sync.js?v=3"></script>
+  <script src="db.js?v=4"></script>
+  <script src="analyze.js?v=4"></script>
+  <script src="app.js?v=4"></script>
+  <script src="events.js?v=4"></script>
+  <script src="holidays.js?v=4"></script>
+  <script src="questions.js?v=4"></script>
+  <script src="words.js?v=4"></script>
+  <script src="notify.js?v=4"></script>
+  <script src="sync.js?v=4"></script>
 </body>
 </html>
