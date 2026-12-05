@@ -52,7 +52,7 @@ GitHub Pages에 참이의 하루와 함께 올라가요 (`main` 브랜치에 올
 2. **사진도 공유하려면** (선택): Cloudflare에서
    - R2 버킷 `family-photos`를 만들고
    - 새 Worker(예: `family-photos`)에 `worker.js`를 붙여 넣은 다음, Bindings에서 R2 버킷을 변수 이름 `PHOTOS`로 연결해요.
-   - 만든 Worker 주소를 `sync.js`의 `WORKER_URL`에 적어요.
+   - 만든 Worker 주소를 `sync.js`의 `WORKER_URL`에 적어요. (지금: `https://family-photos.njnj0410.workers.dev`)
 3. 앱의 **더보기 → 가족 공유**에서 한 사람이 "가족 코드 만들기", 나머지 가족은 "받은 코드 입력" (최대 4명).
    - 한마디·사진 게시물·직접 낸 질문은 쓴 사람만 고칠 수 있고, 생일·기념일은 누구나 고칠 수 있어요.
    - 질문 차례는 등록한 순서대로 돌아가요. 가족이 들어오거나 빠지면 그다음 날부터 순서가 다시 맞춰져요.

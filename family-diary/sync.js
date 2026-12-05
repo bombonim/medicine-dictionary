@@ -8,7 +8,7 @@
 
 const SUPA_URL = 'https://uioylmrhsewjddtshclu.supabase.co';
 const SUPA_KEY = 'sb_publishable_kJC0Vj-S_UgxBDcx5oZUAA_TDeXQMEO'; // 공개용 키 (등록된 기기 말고는 아무것도 못 읽음)
-const WORKER_URL = ''; // 가족 사진 창고 주소 (Cloudflare Worker, worker.js). 비어 있으면 사진 게시물은 공유하지 않음
+const WORKER_URL = 'https://family-photos.njnj0410.workers.dev'; // 가족 사진 창고 주소 (Cloudflare Worker, worker.js). 비어 있으면 사진 게시물은 공유하지 않음
 const MAX_MEMBERS = 4; // 아빠·엄마·보미·윤성
 const SHARE_KEY = 'family-share';
 const PENDING_KEY = 'family-share-pending';
