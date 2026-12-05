@@ -13,7 +13,7 @@ create table if not exists public.family_members (
 );
 alter table public.family_members enable row level security;
 
--- 오늘의 한마디(kind = 'word') · 가족이 정한 질문(kind = 'question'): 쓴 사람만 수정
+-- 오늘의 한마디(kind = 'word') · 가족이 정한 질문(kind = 'question') · 투표(kind = 'poll') · 한 표(kind = 'vote'): 쓴 사람만 수정
 -- 생일·기념일(kind = 'event'): 누구나 수정
 create table if not exists public.family_records (
   space text not null,
@@ -28,7 +28,7 @@ create table if not exists public.family_records (
 );
 alter table public.family_records enable row level security;
 alter table public.family_records drop constraint if exists family_records_kind_check;
-alter table public.family_records add constraint family_records_kind_check check (kind in ('word', 'event', 'question'));
+alter table public.family_records add constraint family_records_kind_check check (kind in ('word', 'event', 'question', 'poll', 'vote'));
 create index if not exists family_records_pull on public.family_records (space, server_at);
 
 -- 사진 게시물 (사진 파일은 Cloudflare R2, 여기엔 글·태그·사진 이름)
@@ -110,7 +110,7 @@ begin
   insert into family_records (space, id, kind, author, data, deleted, updated_at, server_at)
   select p_space, r->>'id', r->>'kind', p_device, r->'data', coalesce((r->>'deleted')::boolean, false), (r->>'updated_at')::bigint, now()
   from jsonb_array_elements(p_rows) r
-  where r->>'kind' in ('word', 'event', 'question')
+  where r->>'kind' in ('word', 'event', 'question', 'poll', 'vote')
   on conflict (space, id) do update
     set data = excluded.data, deleted = excluded.deleted, updated_at = excluded.updated_at, server_at = now()
     where family_records.updated_at < excluded.updated_at

@@ -120,7 +120,7 @@ const eventIcon = ev => (EVENT_KINDS[ev.kind] || EVENT_KINDS.event).icon;
 function eventDateText(ev) {
   const base = `${ev.lunar ? '음력 ' : ''}${ev.leap && ev.lunar ? '윤' : ''}${ev.month}월 ${ev.day}일`;
   if (!ev.yearly) return `${ev.year}년 ${base}`;
-  return `${base} · 매년`;
+  return ev.kind === 'birthday' ? base : `${base} · 매년`; // 생일은 태어난 해 없이 '몇 번째 생일'만
 }
 // 그 날이 몇 번째인지 (생일: 만 나이, 기념일: N주년)
 function eventCount(ev, ds) {
@@ -133,12 +133,13 @@ function eventCount(ev, ds) {
 
 /* ---------- 캘린더 연동 (app.js가 부름) ---------- */
 function eventCalMarks(ds) {
-  const evs = eventsOn(ds);
-  if (!evs.length) return null;
-  return h('span', { class: 'cal-ev' }, [...new Set(evs.map(eventIcon))].slice(0, 2).join(''));
+  const icons = [...new Set(eventsOn(ds).map(eventIcon))];
+  if (pollsDueOn(ds).length) icons.push('🗳️');
+  if (!icons.length) return null;
+  return h('span', { class: 'cal-ev' }, icons.slice(0, 2).join(''));
 }
 function eventCalLabel(ds) {
-  const names = [...holidaysOn(ds), ...eventsOn(ds).map(eventName)];
+  const names = [...holidaysOn(ds), ...eventsOn(ds).map(eventName), ...pollsDueOn(ds).map(p => '투표 마감 ' + p.question)];
   return names.length ? ', ' + names.join(', ') : '';
 }
 // ds가 있으면 그 날 기준(캘린더), 없으면 다음에 오는 날 기준(목록)
@@ -159,12 +160,13 @@ function eventRow(ev, ds) {
 function eventDayBlock(ds) {
   const evs = eventsOn(ds);
   const hols = holidaysOn(ds).filter((n, i, a) => a.indexOf(n) === i);
-  if (!evs.length && !hols.length) return null;
+  const polls = pollDayRows(ds);
+  if (!evs.length && !hols.length && !polls.length) return null;
   return h('div', { class: 'card list cal-block' },
     hols.map(n => h('div', { class: 'h-item' },
       h('span', { class: 'h-main row' }, h('span', { class: 'ev-icon hol' }, '🇰🇷'), h('span', { class: 'h-main' }, h('b', {}, n))),
       h('span', { class: 'hol-tag' }, '공휴일'))),
-    evs.map(ev => eventRow(ev, ds)));
+    evs.map(ev => eventRow(ev, ds)), polls);
 }
 
 /* ---------- 가족 생일 (처음 한 번 넣어 둠, 수정·삭제 가능) ----------
@@ -239,6 +241,23 @@ function openEventSheet(ev = null, preset = {}) {
   const yearly = h('input', { type: 'checkbox' });
   const yearlyRow = h('label', { class: 'check' }, yearly, '매년 반복');
   const preview = h('p', { class: 'ev-preview' });
+  // 생일은 태어난 해를 화면에 보이지 않게: 날짜 줄에서 빼고, 누르면 고칠 수 있게 접어 둠
+  const dateRow = h('div', { class: 'date-row' });
+  const yearBox = h('div', { class: 'year-box' });
+  let layout = null, yearOpen = !v.year;
+  function placeYear() {
+    const bday = v.kind === 'birthday' && yearly.checked;
+    const key = `${bday}|${yearOpen}`;
+    if (key === layout) return;
+    layout = key;
+    dateRow.replaceChildren(...(bday ? [month, day] : [year, month, day]));
+    dateRow.classList.toggle('two', bday);
+    yearBox.hidden = !bday;
+    if (!bday) return;
+    yearBox.replaceChildren(yearOpen
+      ? h('label', { class: 'year-in' }, h('span', {}, '태어난 해'), year, h('small', {}, '몇 번째 생일인지 계산할 때만 써요'))
+      : h('button', { class: 'text-btn year-toggle', onclick: () => { yearOpen = true; placeYear(); setTimeout(() => year.focus(), 30); } }, '태어난 해 고치기'));
+  }
   month.value = v.month; leap.checked = !!v.leap; yearly.checked = v.yearly !== false;
 
   function fillDays() {
@@ -259,7 +278,8 @@ function openEventSheet(ev = null, preset = {}) {
     calSeg.replaceChildren(...[['양력', false], ['음력', true]].map(([t, l]) =>
       h('button', { class: v.lunar === l ? 'on' : '', onclick: () => { v.lunar = l; fillDays(); paint(); } }, t)));
     leapRow.hidden = !v.lunar;
-    year.placeholder = yearly.checked ? (v.kind === 'birthday' ? '태어난 해 (선택)' : '처음 해 (선택)') : '연도';
+    year.placeholder = yearly.checked ? (v.kind === 'birthday' ? '예: 1996' : '처음 해 (선택)') : '연도';
+    placeYear();
     updatePreview();
   }
   function current() {
@@ -287,7 +307,7 @@ function openEventSheet(ev = null, preset = {}) {
   body.replaceChildren(
     field('종류', kindSeg),
     field('이름', title),
-    field('날짜', calSeg, h('div', { class: 'date-row' }, year, month, day), leapRow, yearlyRow, preview),
+    field('날짜', calSeg, dateRow, yearBox, leapRow, yearlyRow, preview),
     ...(ev ? [h('button', { class: 'text-btn danger-link', onclick: () => deleteEvent(ev) }, '이 기념일 삭제')] : []),
   );
   evForm = { ev, current };

@@ -117,6 +117,7 @@ function openDay(ds) {
 }
 
 /* ---------- 한마디 탭 ---------- */
+const wordsOpenDays = new Set(); // 펼쳐 둔 날 (다시 그려도 유지)
 function renderWords() {
   $('#words-today').replaceChildren(todayWordCard());
   const today = todayStr();
@@ -126,18 +127,26 @@ function renderWords() {
     list.replaceChildren(h('p', { class: 'muted center pad' }, state.words.length ? '' : '하루 한마디씩 남기면 여기에 차곡차곡 쌓여요'));
     return;
   }
+  // 지난 날은 질문만 보이게 접어 두고, 누르면 답변이 펼쳐져요
   const frag = document.createDocumentFragment();
-  let cur = null, card = null;
+  frag.append(h('h2', { class: 'section-title' }, '지난 한마디'));
+  let cur = null, box = null;
   for (const w of past) {
     if (w.date !== cur) {
       cur = w.date;
+      const n = past.filter(x => x.date === cur).length;
       const rel = relDay(cur);
-      frag.append(h('h2', { class: 'date-head' }, fmtDate(cur), rel ? h('span', { class: 'rel' }, rel) : null),
-        h('p', { class: 'word-q-small' }, 'Q. ' + questionFor(cur)));
-      card = h('div', { class: 'card word-list' });
-      frag.append(card);
+      box = h('div', { class: 'word-list' });
+      const det = h('details', { class: 'card word-day', 'data-date': cur, open: wordsOpenDays.has(cur) },
+        h('summary', {},
+          h('span', { class: 'wd-date' }, fmtDate(cur, { short: true }), rel ? h('span', { class: 'rel' }, rel) : null),
+          h('span', { class: 'wd-q' }, 'Q. ' + questionFor(cur)),
+          h('span', { class: 'wd-n' }, `${n}개`)),
+        box);
+      det.addEventListener('toggle', () => { det.open ? wordsOpenDays.add(det.dataset.date) : wordsOpenDays.delete(det.dataset.date); });
+      frag.append(det);
     }
-    card.append(wordItem(w));
+    box.append(wordItem(w));
   }
   list.replaceChildren(frag);
 }

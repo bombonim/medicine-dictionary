@@ -378,8 +378,6 @@ main { padding: 0 16px; }
 .dday.today { color: var(--accent-ink); background: var(--accent); }
 .ev-icon { width: 34px; height: 34px; border-radius: 12px; background: var(--accent-soft); display: grid; place-items: center; font-size: 18px; flex: none; }
 .cal-ev { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 11px; line-height: 1; letter-spacing: -1px; }
-.cal-tools { display: flex; justify-content: flex-end; margin: 10px 0 -6px; }
-.cal-tools .text-btn { color: var(--accent); font-size: 14px; font-weight: 700; padding: 6px 4px; }
 .cal-block { margin-bottom: 14px; }
 .big-emoji { font-size: 40px; }
 .sel { background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 0 10px; font: inherit; font-size: 16px; color: var(--ink); min-height: 50px; min-width: 0; outline: 0; -webkit-appearance: none; appearance: none; }
@@ -453,3 +451,59 @@ button.tq:active { opacity: .75; }
 .posts-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .person-select { appearance: none; -webkit-appearance: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--ink); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398abb9' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px; border: 1.5px solid var(--line); border-radius: 12px; padding: 7px 30px 7px 12px; outline: 0; box-shadow: var(--shadow); }
 .person-select.on { border-color: var(--accent); color: var(--accent); }
+
+/* 지난 한마디 (접기) */
+.word-day { margin-bottom: 8px; }
+.word-day summary { list-style: none; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 13px 16px; cursor: pointer; }
+.word-day summary::-webkit-details-marker { display: none; }
+.wd-date { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--ink-2); }
+.wd-date .rel { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; }
+.wd-q { grid-column: 1; font-size: 15px; font-weight: 700; word-break: keep-all; }
+.wd-n { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 12px; font-weight: 800; color: var(--ink-3); display: flex; align-items: center; gap: 4px; }
+.wd-n::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin: -3px 2px 0 4px; transition: transform .2s; }
+.word-day[open] .wd-n::after { transform: rotate(225deg); margin-top: 3px; }
+.word-day .word-list { padding: 0 16px; border-top: 1px solid var(--line); }
+
+/* 생일: 태어난 해 */
+.date-row.two { grid-template-columns: 1fr 1fr; }
+.year-box { margin: -2px 0 8px; }
+.year-in { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+.year-in input { min-width: 0; }
+.year-in small { grid-column: 1 / 3; font-size: 12px; color: var(--ink-3); font-weight: 600; margin-left: 2px; }
+.text-btn.year-toggle { color: var(--accent); font-size: 14px; font-weight: 700; padding: 4px 2px; }
+
+/* 캘린더 도구 줄 */
+.cal-tools { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0 -6px; }
+.tool-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--ink); background: var(--surface); padding: 8px 12px; border-radius: 12px; box-shadow: var(--shadow); }
+.tool-btn:active { background: var(--surface-2); }
+.poll-count { font-size: 11px; font-weight: 800; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; }
+.poll-count.todo { color: var(--accent-ink); background: var(--accent); }
+
+/* 투표 */
+.poll-item .h-main b { word-break: keep-all; }
+.poll-head h2 { margin: 6px 2px 4px; font-size: 21px; line-height: 1.4; word-break: keep-all; }
+.poll-head p { margin: 0 2px 16px; font-size: 13px; color: var(--ink-3); font-weight: 600; }
+.poll-opts { display: flex; flex-direction: column; gap: 8px; }
+.poll-opt { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%; text-align: left; min-height: 54px; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1.5px solid var(--line); overflow: hidden; }
+.poll-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.poll-mark { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ink-3); display: grid; place-items: center; font-size: 13px; font-weight: 900; color: var(--accent-ink); flex: none; }
+.poll-mark.sq { border-radius: 6px; }
+.poll-opt.on .poll-mark { background: var(--accent); border-color: var(--accent); }
+.poll-text { position: relative; flex: 1; font-size: 16px; font-weight: 700; word-break: keep-all; }
+.poll-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--chip); transition: width .3s; }
+.poll-opt.result.top .poll-bar { background: var(--accent-soft); }
+.poll-opt.result.top { border-color: var(--accent); }
+.poll-opt.mine .poll-text::after { content: " ✓"; color: var(--accent); }
+.poll-n { position: relative; font-size: 15px; font-weight: 800; color: var(--ink-2); }
+.poll-who { position: relative; flex-basis: 100%; font-size: 12.5px; color: var(--ink-2); font-weight: 600; margin-top: -4px; }
+.poll-foot { margin: 12px 4px 0; font-size: 13px; color: var(--ink-3); font-weight: 600; }
+#pd-body .btn { width: 100%; }
+.btn.ghost-btn { background: var(--accent-soft); color: var(--accent); }
+.poll-owner { display: flex; justify-content: center; gap: 22px; margin-top: 26px; }
+.poll-owner .text-btn { font-size: 14px; font-weight: 700; color: var(--ink-2); }
+.text-btn.danger-link.inline { display: inline; margin: 0; }
+.poll-form-opts { display: flex; flex-direction: column; gap: 8px; }
+.poll-form-row { display: flex; align-items: center; gap: 4px; }
+.poll-form-row input { flex: 1; }
+.add-opt { padding: 11px; border-radius: 14px; border: 1.5px dashed var(--ink-3); color: var(--ink-2); font-weight: 700; }
+.check.top { margin-top: 16px; }

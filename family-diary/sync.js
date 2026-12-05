@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- 가족 공유 (Supabase + Cloudflare R2) ----------
    한 사람이 가족 코드를 만들고, 가족들이 그 코드로 등록해요 (최대 4명).
-   - 한마디·사진 게시물·내가 정한 질문: 쓴 사람만 수정·삭제
+   - 한마디·사진 게시물·내가 정한 질문·투표·내 한 표: 쓴 사람만 수정·삭제
    - 생일·기념일: 누구나 추가·수정·삭제
    - 사진 파일은 R2(Worker 거침). WORKER_URL이 비어 있으면 한마디와 기념일만 공유
    서버 설정: supabase.sql, worker.js */
@@ -149,11 +149,15 @@ async function shareSync() {
     share.busy = false;
   }
   if (recordsChanged) {
-    const [words, events, questions] = await Promise.all([DB.words.all(), DB.events.all(), DB.questions.all()]);
+    const [words, events, questions, polls, votes] = await Promise.all([DB.words.all(), DB.events.all(), DB.questions.all(), DB.polls.all(), DB.votes.all()]);
     state.words = words;
     state.events = events;
     state.questions = questions;
+    state.polls = polls;
+    state.votes = votes;
     if ($('#elist').classList.contains('open')) renderEventList();
+    if ($('#plist').classList.contains('open')) renderPollList();
+    if ($('#pdetail').classList.contains('open')) renderPoll();
     syncNotify();
   }
   if (postsChanged) {
@@ -168,8 +172,8 @@ async function shareSync() {
 
 const since = iso => (iso ? new Date(new Date(iso).getTime() - 5 * 60000).toISOString() : null); // 5분 겹치게
 const latest = (rows, cur) => rows.reduce((m, r) => (r.server_at > m ? r.server_at : m), cur || '');
-const STORE = { word: () => DB.words, event: () => DB.events, question: () => DB.questions };
-const LOCAL = { word: () => state.words, event: () => state.events, question: () => state.questions };
+const STORE = { word: () => DB.words, event: () => DB.events, question: () => DB.questions, poll: () => DB.polls, vote: () => DB.votes };
+const LOCAL = { word: () => state.words, event: () => state.events, question: () => state.questions, poll: () => state.polls, vote: () => state.votes };
 
 async function syncRecords(s, args) {
   let changed = false;
@@ -308,10 +312,13 @@ async function queueEverything() {
     if (!w.author) { w.author = me; await DB.words.put(w); }
     p[w.id] = { id: w.id, kind: 'word', data: w, deleted: false, updated_at: w.updatedAt || w.createdAt || Date.now() };
   }
-  for (const q of state.questions) {
-    if (q.author && q.author.device !== me.device) continue;
-    if (!q.author) { q.author = me; await DB.questions.put(q); }
-    p[q.id] = { id: q.id, kind: 'question', data: q, deleted: false, updated_at: q.updatedAt || q.createdAt || Date.now() };
+  for (const [kind, list, store] of [['question', state.questions, DB.questions], ['poll', state.polls, DB.polls], ['vote', state.votes, DB.votes]]) {
+    for (const r of list) {
+      if (r.author && r.author.device !== me.device) continue;
+      if (kind === 'vote' && r.device !== me.device) continue;
+      if (!r.author) { r.author = me; await store.put(r); }
+      p[r.id] = { id: r.id, kind, data: r, deleted: false, updated_at: r.updatedAt || r.createdAt || Date.now() };
+    }
   }
   for (const ev of state.events) p[ev.id] = { id: ev.id, kind: 'event', data: ev, deleted: false, updated_at: ev.updatedAt || ev.createdAt || Date.now() };
   share.setPending(p);

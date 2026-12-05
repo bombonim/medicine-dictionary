@@ -1,8 +1,9 @@
 // IndexedDB 저장소 (참이의 하루와 같은 주소에서 돌기 때문에 이름을 따로 씀)
 // posts: 사진 기록(사진 Blob 포함) / words: 오늘의 한마디 / events: 생일·기념일·일정 / questions: 가족이 정한 질문
+// polls: 투표 / votes: 한 사람의 한 표
 const DB = (() => {
   const NAME = 'family-diary';
-  const VERSION = 2;
+  const VERSION = 3;
   let dbp = null;
 
   function open() {
@@ -22,6 +23,7 @@ const DB = (() => {
         }
         if (!db.objectStoreNames.contains('events')) db.createObjectStore('events', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('questions')) db.createObjectStore('questions', { keyPath: 'id' });
+        for (const n of ['polls', 'votes']) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -48,5 +50,5 @@ const DB = (() => {
     remove: id => tx(name, 'readwrite', s => req2p(s.delete(id))),
   });
 
-  return { ...api('posts'), words: api('words'), events: api('events'), questions: api('questions') };
+  return { ...api('posts'), words: api('words'), events: api('events'), questions: api('questions'), polls: api('polls'), votes: api('votes') };
 })();

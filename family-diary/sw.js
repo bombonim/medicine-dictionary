@@ -1,7 +1,7 @@
 // 오프라인에서도 열리도록 앱 파일과 인식 모델을 캐시
 // 참이의 하루와 같은 주소(github.io)를 쓰므로 캐시 이름은 family- 로 시작하는 것만 만지고 지움
-const VERSION = 'family-v4';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'analyze.js', 'events.js', 'holidays.js', 'questions.js', 'words.js', 'notify.js', 'sync.js', 'manifest.webmanifest',
+const VERSION = 'family-v5';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'analyze.js', 'events.js', 'holidays.js', 'polls.js', 'questions.js', 'words.js', 'notify.js', 'sync.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const RUNTIME = 'family-runtime';
 

@@ -15,7 +15,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <div id="app">
@@ -69,7 +69,8 @@
         <div class="cal-week"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
         <div id="cal-grid" class="cal-grid"></div>
         <div class="cal-tools">
-          <button id="cal-events" class="text-btn">🎂 생일 · 기념일 관리</button>
+          <button id="cal-polls" class="tool-btn">🗳️ 투표</button>
+          <button id="cal-events" class="tool-btn">🎂 생일 · 기념일</button>
         </div>
         <div class="cal-day-head">
           <h2 id="cal-day-title" class="section-title"></h2>
@@ -205,6 +206,36 @@
     <div class="sheet-body" id="qs-body"></div>
   </div>
 
+  <!-- 투표 목록 시트 -->
+  <div id="plist" class="sheet" hidden>
+    <div class="sheet-bar">
+      <button class="text-btn" id="pl-close">닫기</button>
+      <strong>투표</strong>
+      <button class="text-btn primary" id="pl-add">새 투표</button>
+    </div>
+    <div class="sheet-body" id="pl-body"></div>
+  </div>
+
+  <!-- 투표하기 / 결과 시트 -->
+  <div id="pdetail" class="sheet" hidden>
+    <div class="sheet-bar">
+      <button class="text-btn" id="pd-close">닫기</button>
+      <strong id="pd-title">투표</strong>
+      <span class="spacer"></span>
+    </div>
+    <div class="sheet-body" id="pd-body"></div>
+  </div>
+
+  <!-- 투표 만들기 시트 -->
+  <div id="pform" class="sheet" hidden>
+    <div class="sheet-bar">
+      <button class="text-btn" id="pf-cancel">취소</button>
+      <strong>새 투표</strong>
+      <button class="text-btn primary" id="pf-save">만들기</button>
+    </div>
+    <div class="sheet-body" id="pf-body"></div>
+  </div>
+
   <!-- 기념일 목록 시트 -->
   <div id="elist" class="sheet" hidden>
     <div class="sheet-bar">
@@ -227,14 +258,15 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=4"></script>
-  <script src="analyze.js?v=4"></script>
-  <script src="app.js?v=4"></script>
-  <script src="events.js?v=4"></script>
-  <script src="holidays.js?v=4"></script>
-  <script src="questions.js?v=4"></script>
-  <script src="words.js?v=4"></script>
-  <script src="notify.js?v=4"></script>
-  <script src="sync.js?v=4"></script>
+  <script src="db.js?v=5"></script>
+  <script src="analyze.js?v=5"></script>
+  <script src="app.js?v=5"></script>
+  <script src="events.js?v=5"></script>
+  <script src="holidays.js?v=5"></script>
+  <script src="polls.js?v=5"></script>
+  <script src="questions.js?v=5"></script>
+  <script src="words.js?v=5"></script>
+  <script src="notify.js?v=5"></script>
+  <script src="sync.js?v=5"></script>
 </body>
 </html>

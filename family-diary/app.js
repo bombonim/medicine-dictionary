@@ -69,6 +69,8 @@ const state = {
   words: [],
   events: [],
   questions: [],
+  polls: [],
+  votes: [],
   view: 'home',
   scroll: {},
   calMonth: (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })(),
@@ -415,6 +417,7 @@ function renderCalendar() {
       eventCalMarks(ds)));
   }
   $('#cal-grid').replaceChildren(...cells);
+  renderPollButton();
   renderCalDay();
 }
 function selectDay(ds) {
@@ -490,7 +493,7 @@ $('#btn-export').addEventListener('click', async () => {
   }
   let shareInfo = null;
   try { shareInfo = { device: JSON.parse(localStorage.getItem('family-device')), share: JSON.parse(localStorage.getItem('family-share')) }; } catch {}
-  const json = JSON.stringify({ app: 'family-diary', version: 1, exportedAt: new Date().toISOString(), posts, words: state.words, events: state.events, questions: state.questions, shareInfo });
+  const json = JSON.stringify({ app: 'family-diary', version: 1, exportedAt: new Date().toISOString(), posts, words: state.words, events: state.events, questions: state.questions, polls: state.polls, votes: state.votes, shareInfo });
   const name = `평호경현보미윤성-백업-${todayStr()}.json`;
   // 안드로이드 앱 안에서는 앱에 넘겨서 저장(공유 창)
   if (window.FamilyApp && window.FamilyApp.postMessage) { window.FamilyApp.postMessage('backup:' + name + '\n' + json); return; }
@@ -516,6 +519,8 @@ $('#import-file').addEventListener('change', async e => {
     for (const w of words) if (w && w.id && w.date) { await DB.words.put(w); if (window.shareQueueRecord) shareQueueRecord('word', w); }
     for (const e of events) if (e && e.id && e.kind) { await DB.events.put(e); if (window.shareQueueRecord) shareQueueRecord('event', e); }
     for (const q of Array.isArray(data.questions) ? data.questions : []) if (q && q.id && q.date) { await DB.questions.put(q); if (window.shareQueueRecord) shareQueueRecord('question', q); }
+    for (const p of Array.isArray(data.polls) ? data.polls : []) if (p && p.id && p.options) { await DB.polls.put(p); if (window.shareQueueRecord) shareQueueRecord('poll', p); }
+    for (const v of Array.isArray(data.votes) ? data.votes : []) if (v && v.id && v.poll) { await DB.votes.put(v); if (window.shareQueueRecord) shareQueueRecord('vote', v); }
     for (const p of data.posts) {
       const post = { ...p, tags: p.tags || [], photos: await Promise.all((p.photos || []).map(async ph => ({ blob: await dataURLToBlob(ph.blob), thumb: ph.thumb ? await dataURLToBlob(ph.thumb) : null }))) };
       await DB.put(post);
@@ -731,11 +736,13 @@ $('#cmp-save').addEventListener('click', async () => {
 
 /* ---------- 시작 ---------- */
 async function loadPosts() {
-  const [posts, words, events, questions] = await Promise.all([DB.all(), DB.words.all(), DB.events.all(), DB.questions.all()]);
+  const [posts, words, events, questions, polls, votes] = await Promise.all([DB.all(), DB.words.all(), DB.events.all(), DB.questions.all(), DB.polls.all(), DB.votes.all()]);
   state.posts = posts.map(p => ({ ...p, tags: p.tags || [], photos: p.photos || [] }));
   state.words = words;
   state.events = events;
   state.questions = questions;
+  state.polls = polls;
+  state.votes = votes;
   await seedBirthdays();
   sortPosts();
   state.calBg.clear();
