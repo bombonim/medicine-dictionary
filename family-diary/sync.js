@@ -130,6 +130,7 @@ async function shareSync() {
     }
     share.save({ ...share.load(), members: members.map(({ device, name, role }) => ({ device, name, role })) });
 
+    if (WORKER_URL && share.load().photosQueued !== WORKER_URL && state.loaded) await queueMyPosts();
     recordsChanged = await syncRecords(s, args);
     // 사진 쪽이 안 돼도 한마디·기념일은 계속 맞추도록 따로
     if (WORKER_URL) {
@@ -322,14 +323,21 @@ async function queueEverything() {
   }
   for (const ev of state.events) p[ev.id] = { id: ev.id, kind: 'event', data: ev, deleted: false, updated_at: ev.updatedAt || ev.createdAt || Date.now() };
   share.setPending(p);
+  await queueMyPosts();
+}
+// 이 폰에서 쓴 사진 게시물을 모두 올릴 목록에 넣음.
+// 사진 창고(WORKER_URL)를 나중에 연결했을 때도 한 번 실행돼요 (그 전에 가족 공유를 켠 폰의 옛 사진도 올라가게).
+async function queueMyPosts() {
   if (!WORKER_URL) return;
-  const pp = {};
+  const me = myAuthor();
+  const pp = share.pendingPosts();
   for (const post of state.posts) {
     if (post.author && post.author.device !== me.device) continue;
     if (!post.author) { post.author = me; await DB.put(post); }
-    pp[post.id] = { id: post.id, deleted: false, updated_at: post.updatedAt || post.createdAt || Date.now(), drop: [] };
+    if (!pp[post.id]) pp[post.id] = { id: post.id, deleted: false, updated_at: post.updatedAt || post.createdAt || Date.now(), drop: [] };
   }
   share.setPendingPosts(pp);
+  share.save({ ...share.load(), photosQueued: WORKER_URL });
 }
 async function kickMember(m) {
   if (!confirm(`${m.name} 님을 가족 공유에서 뺄까요? 그 휴대폰은 더 이상 기록을 주고받지 못해요. 이미 받은 기록은 그 휴대폰에 남아요.`)) return;
