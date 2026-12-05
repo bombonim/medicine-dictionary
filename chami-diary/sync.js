@@ -128,7 +128,11 @@ async function shareSync() {
     share.save({ ...share.load(), members: members.map(({ device, name, role }) => ({ device, name, role })) });
 
     healthChanged = await syncHealth(s, args);
-    if (WORKER_URL) postsChanged = await syncPosts(s, args);
+    // 사진 쪽이 안 돼도 건강 기록은 계속 맞추도록 따로
+    if (WORKER_URL) {
+      try { postsChanged = await syncPosts(s, args); }
+      catch (e) { postsChanged = true; e.where = '게시물'; throw e; }
+    }
 
     share.save({ ...share.load(), lastSync: Date.now() });
     share.progress = '';
@@ -136,7 +140,8 @@ async function shareSync() {
   } catch (e) {
     console.error(e);
     share.progress = '';
-    setShareStatus(e.code === 'not member' ? '호스트가 공유 연결을 해제했어요' : '동기화하지 못했어요. 잠시 후 다시 시도해요', true);
+    const detail = `${e.where ? e.where + ' · ' : ''}${String(e.message || e).slice(0, 80)}`;
+    setShareStatus(e.code === 'not member' ? '호스트가 공유 연결을 해제했어요' : `동기화하지 못했어요. 잠시 후 다시 시도해요 (${detail})`, true);
   } finally {
     share.busy = false;
   }
