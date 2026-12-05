@@ -37,6 +37,7 @@ jobs:
 
       - name: Create Android project
         run: flutter create --platforms=android --project-name family_diary --org com.bombonim .
+        # 아이콘·로딩 화면(하늘색)은 android-overrides/res 에서 덮어씀
 
       - name: Install dependencies
         run: |

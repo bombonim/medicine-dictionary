@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 적응형 아이콘 앞쪽: 하늘색 바탕 위 흰 집 + 하트 (108dp 중 가운데 66dp 안에 들어가게) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.85" android:scaleY="0.85">
+    <path android:fillColor="@color/family_house"
+        android:pathData="M54,28 L83.2,51.2 Q84.6,52.6 82.6,53.2 L76,53.2 L76,77.6 Q76,80.6 73,80.6 L35,80.6 Q32,80.6 32,77.6 L32,53.2 L25.4,53.2 Q23.4,52.6 24.8,51.2 Z" />
+    <path android:fillColor="@color/family_accent"
+        android:pathData="M54,72.5 C47,67.5 42.8,63.4 42.8,58.6 C42.8,55.4 45.3,52.9 48.5,52.9 C51,52.9 53,54.4 54,56.4 C55,54.4 57,52.9 59.5,52.9 C62.7,52.9 65.2,55.4 65.2,58.6 C65.2,63.4 61,67.5 54,72.5 Z" />
+    </group>
+</vector>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱이 켜질 때 잠깐 보이는 화면: 하늘색 테마 바탕 + 가운데 아이콘 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/family_splash_bg" />
+    <item>
+        <bitmap android:gravity="center" android:src="@mipmap/launch_icon" />
+    </item>
+</layer-list>
