@@ -7,7 +7,7 @@
 
 const SUPA_URL = 'https://uioylmrhsewjddtshclu.supabase.co';
 const SUPA_KEY = 'sb_publishable_kJC0Vj-S_UgxBDcx5oZUAA_TDeXQMEO'; // 공개용 키 (등록된 기기 말고는 아무것도 못 읽음)
-const WORKER_URL = ''; // 사진 창고 주소 (Cloudflare Worker). 비어 있으면 건강 기록만 공유
+const WORKER_URL = 'https://chami-photos.njnj0410.workers.dev'; // 사진 창고 주소 (Cloudflare Worker). 비어 있으면 건강 기록만 공유
 const SHARE_KEY = 'chami-share';
 const PENDING_KEY = 'chami-share-pending';
 const PENDING_POSTS_KEY = 'chami-share-pending-posts';
@@ -40,7 +40,7 @@ function myDevice() {
   if (!d) { d = randomCode(24, 'abcdefghijkmnpqrstuvwxyz23456789'); lsSet(DEVICE_KEY, d); }
   return d;
 }
-const shared = () => { const s = share.load(); return s && s.registered ? s : null; };
+function shared() { const s = share.load(); return s && s.registered ? s : null; }
 const photosOn = () => !!(WORKER_URL && shared());
 function myAuthor() { const s = shared(); return s ? { device: myDevice(), name: s.name } : null; }
 function authorName(post) {
@@ -50,7 +50,7 @@ function authorName(post) {
   return (m && m.name) || post.author.name || '';
 }
 // 작성자만 수정·삭제 (공유 전 게시물이나 작성자 없는 게시물은 내 것)
-const canEditPost = post => !post.author || post.author.device === myDevice();
+function canEditPost(post) { return !post.author || post.author.device === myDevice(); }
 
 /* ---------- 서버 ---------- */
 async function rpc(fn, body) {
