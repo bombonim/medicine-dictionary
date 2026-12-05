@@ -36,7 +36,13 @@ function randomCode(n, abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789') { // 헷갈리�
   return [...crypto.getRandomValues(new Uint8Array(n))].map(x => abc[x % abc.length]).join('');
 }
 const newShareCode = () => randomCode(25).match(/.{5}/g).join('-');
-const normCode = c => c.toUpperCase().replace(/[^A-Z0-9]/g, '').match(/.{1,5}/g)?.join('-') || '';
+// 카톡 메시지를 통째로 붙여 넣어도 코드만 골라냄
+const normCode = c => {
+  const up = c.toUpperCase();
+  const m = up.match(/[A-Z0-9]{5}(?:\s*-\s*[A-Z0-9]{5}){4}/);
+  return (m ? m[0] : up).replace(/[^A-Z0-9]/g, '').match(/.{1,5}/g)?.join('-') || '';
+};
+const inviteText = code => `[가족이 보약] 가족 코드\n${code}\n\n앱 → 오른쪽 위 ☰ → 더보기 → 가족 공유 → '받은 코드 입력'을 누르고, 이 메시지를 통째로 붙여 넣으세요.`;
 function myDevice() {
   let d = lsGet(DEVICE_KEY, null);
   if (!d) { d = randomCode(24, 'abcdefghijkmnpqrstuvwxyz23456789'); lsSet(DEVICE_KEY, d); }
@@ -375,7 +381,7 @@ function renderShare() {
   if (!s) {
     if (shareMode) {
       const name = nameInput();
-      const code = h('input', { type: 'text', class: 'share-input', placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+      const code = h('input', { type: 'text', class: 'share-input', placeholder: '받은 코드나 카톡 메시지를 꾹 눌러 붙여넣기', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
       const go = async e => {
         const btn = e.currentTarget;
         if (!name.value.trim()) return toast('이름을 입력해 주세요');
@@ -394,7 +400,7 @@ function renderShare() {
         shareSync();
       };
       card.replaceChildren(title,
-        desc(shareMode === 'join' ? '받은 가족 코드와 내 이름을 입력해 주세요.' : '가족에게 보일 내 이름을 정해 주세요. 가족 코드가 만들어져요.'),
+        desc(shareMode === 'join' ? '받은 가족 코드와 내 이름을 입력해 주세요. 카톡으로 받은 메시지를 통째로 붙여 넣어도 돼요.' : '가족 중 한 사람만 코드를 만들어요. 코드를 받았다면 취소하고 ‘받은 코드 입력’을 눌러 주세요.'),
         h('div', { class: 'share-join' }, name, shareMode === 'join' ? code : null,
           h('div', { class: 'share-btns' },
             h('button', { class: 'share-btn', onclick: () => { shareMode = null; renderShare(); } }, '취소'),
@@ -426,8 +432,8 @@ function renderShare() {
   if (!s.removed && members.length < MAX_MEMBERS) {
     const codeBox = h('input', { type: 'text', class: 'share-code', value: s.space, readonly: true, onclick: e => e.target.select() });
     const copy = async () => {
-      try { await navigator.clipboard.writeText(s.space); } catch { codeBox.select(); document.execCommand('copy'); }
-      toast('가족 코드를 복사했어요. 가족에게 보내 주세요');
+      try { await navigator.clipboard.writeText(inviteText(s.space)); } catch { codeBox.select(); document.execCommand('copy'); }
+      toast('가족 코드를 복사했어요. 카톡에 붙여 넣어 보내 주세요');
     };
     parts.push(desc(`가족이 앱의 ‘받은 코드 입력’에 이 코드를 넣으면 함께 써요. (${members.length}/${MAX_MEMBERS}명)`),
       h('div', { class: 'share-code-row' }, codeBox, h('button', { class: 'share-btn primary', onclick: copy }, '복사')));
