@@ -1,4 +1,4 @@
-# 평호경현보미윤성
+# 가족이 보약
 
 아빠(평호) · 엄마(경현) · 보미 · 윤성, 우리 가족 4명의 앱이에요. 참이의 하루를 바탕으로 만든 모바일 웹앱(PWA)이고, 색은 하늘색이에요. 홈·게시물·사진 기록은 참이의 하루와 같고, 건강 탭 대신 **오늘의 한마디**가 있어요.
 
@@ -42,7 +42,7 @@
 ## 주소
 GitHub Pages에 참이의 하루와 함께 올라가요 (`main` 브랜치에 올리면 자동 배포).
 - 참이의 하루: `https://bombonim.github.io/medicine-dictionary/`
-- 평호경현보미윤성: `https://bombonim.github.io/medicine-dictionary/family/`
+- 가족이 보약: `https://bombonim.github.io/medicine-dictionary/family/`
 
 두 앱은 같은 주소(github.io)를 쓰지만 저장소(IndexedDB)·설정·캐시 이름을 따로 써서 서로 섞이지 않아요.
 
@@ -59,7 +59,7 @@ GitHub Pages에 참이의 하루와 함께 올라가요 (`main` 브랜치에 올
    - 호스트(코드를 만든 사람)는 가족을 뺄 수 있어요.
 
 ## 안드로이드 앱
-`family-app/` 폴더에 있어요. `main`에 올리면 `Build 평호경현보미윤성 APK` 워크플로가 APK를 만들고, 릴리스 `family-app`에 `family-diary.apk`를 올려요. 참이의 하루와 앱 ID가 달라서 휴대폰에 둘 다 깔 수 있어요.
+`family-app/` 폴더에 있어요. `main`에 올리면 `Build 가족이 보약 APK` 워크플로가 APK를 만들고, 릴리스 `family-app`에 `family-diary.apk`를 올려요. 참이의 하루와 앱 ID가 달라서 휴대폰에 둘 다 깔 수 있어요.
 
 ## 로컬 실행
 ```

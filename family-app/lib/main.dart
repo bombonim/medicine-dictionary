@@ -1,4 +1,4 @@
-// 평호경현보미윤성 — 안드로이드 앱
+// 가족이 보약 — 안드로이드 앱
 // 웹 앱(https://bombonim.github.io/medicine-dictionary/family/)을 그대로 띄우고,
 // 사진을 고를 때는 앱이 직접 "갤러리 / 카메라 / 파일" 선택 창을 보여 줍니다.
 // 오늘의 한마디·생일·기념일 알림은 웹 앱이 일정을 넘겨 주면 휴대폰 안에서 예약합니다.
@@ -61,7 +61,7 @@ Future<void> initNotifications() async {
 const NotificationDetails reminderDetails = NotificationDetails(
   android: AndroidNotificationDetails(
     'family-reminders',
-    '평호경현보미윤성 알림',
+    '가족이 보약 알림',
     channelDescription: '오늘의 한마디, 질문 차례, 생일·기념일 알림',
     importance: Importance.high,
     priority: Priority.high,
@@ -115,7 +115,7 @@ class FamilyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '평호경현보미윤성',
+      title: '가족이 보약',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: accent, useMaterial3: true, brightness: Brightness.light),
       darkTheme: ThemeData(colorSchemeSeed: accent, useMaterial3: true, brightness: Brightness.dark),

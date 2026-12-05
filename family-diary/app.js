@@ -164,7 +164,7 @@ function actionSheet(title, actions) {
 }
 
 /* ---------- 탭 ---------- */
-const TITLES = { home: '평호경현보미윤성', posts: '게시물', calendar: '캘린더', words: '오늘의 한마디', more: '더보기' };
+const TITLES = { home: '가족이 보약', posts: '게시물', calendar: '캘린더', words: '오늘의 한마디', more: '더보기' };
 function setView(v, { keepScroll = true } = {}) {
   state.scroll[state.view] = window.scrollY;
   state.view = v;
@@ -494,7 +494,7 @@ $('#btn-export').addEventListener('click', async () => {
   let shareInfo = null;
   try { shareInfo = { device: JSON.parse(localStorage.getItem('family-device')), share: JSON.parse(localStorage.getItem('family-share')) }; } catch {}
   const json = JSON.stringify({ app: 'family-diary', version: 1, exportedAt: new Date().toISOString(), posts, words: state.words, events: state.events, questions: state.questions, polls: state.polls, votes: state.votes, shareInfo });
-  const name = `평호경현보미윤성-백업-${todayStr()}.json`;
+  const name = `가족이보약-백업-${todayStr()}.json`;
   // 안드로이드 앱 안에서는 앱에 넘겨서 저장(공유 창)
   if (window.FamilyApp && window.FamilyApp.postMessage) { window.FamilyApp.postMessage('backup:' + name + '\n' + json); return; }
   const file = new File([json], name, { type: 'application/json' });

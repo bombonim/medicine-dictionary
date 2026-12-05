@@ -1,4 +1,4 @@
-name: Build 평호경현보미윤성 APK
+name: Build 가족이 보약 APK
 
 on:
   workflow_dispatch:
@@ -50,7 +50,7 @@ jobs:
           CHAMI_KEYSTORE_B64: ${{ secrets.CHAMI_KEYSTORE_B64 }}
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="family_diary"/android:label="평호경현보미윤성"/' "$MANIFEST"
+          sed -i 's/android:label="family_diary"/android:label="가족이 보약"/' "$MANIFEST"
           grep -q 'android.permission.INTERNET' "$MANIFEST" || \
             sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$MANIFEST"
           ACTIVITY=$(find android/app/src/main -name MainActivity.kt | head -n 1)
@@ -83,7 +83,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: family-app
-          name: 평호경현보미윤성 안드로이드 앱
+          name: 가족이 보약 안드로이드 앱
           body: 휴대폰에서 아래 family-diary.apk 를 눌러 내려받아 설치하세요.
           make_latest: false
           files: family-app/family-diary.apk

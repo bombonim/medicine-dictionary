@@ -1,8 +1,8 @@
-name: Deploy 참이의 하루 + 평호경현보미윤성 (GitHub Pages)
+name: Deploy 참이의 하루 + 가족이 보약 (GitHub Pages)
 
 # 한 저장소에는 Pages 사이트가 하나라서 두 앱을 같이 올려요.
 #   참이의 하루: https://<사용자명>.github.io/<저장소명>/
-#   평호경현보미윤성: https://<사용자명>.github.io/<저장소명>/family/
+#   가족이 보약: https://<사용자명>.github.io/<저장소명>/family/
 
 on:
   workflow_dispatch:
