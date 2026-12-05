@@ -312,13 +312,16 @@ function flushFeed() {
   if (feedPending) { const rec = feedPending; feedPending = null; saveHealth(rec); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushFeed(); });
+// 클로버케이크 캔 수 바꾸기 (d: +0.5, -0.5, +1 …). 그날 마지막 기록에 더하거나 빼서 간식 탭에는 한 줄로 남김
 async function changeCans(ds, c, d) {
+  const last = canRecs(ds, c).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
   if (d > 0) {
-    await saveHealth({ id: uid(), kind: 'snack', date: ds, name: c.name, amount: 1, unit: '캔', memo: '' });
+    if (last) await saveHealth({ ...last, amount: Math.round(((last.amount || 0) + d) * 10) / 10 });
+    else await saveHealth({ id: uid(), kind: 'snack', date: ds, name: c.name, amount: d, unit: '캔', memo: '' });
   } else {
-    const last = canRecs(ds, c).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
     if (!last) return;
-    if ((last.amount || 0) > 1) await saveHealth({ ...last, amount: last.amount - 1 });
+    const left = Math.round(((last.amount || 0) + d) * 10) / 10;
+    if (left > 0) await saveHealth({ ...last, amount: left });
     else await removeHealth(last);
   }
   renderHealth();
@@ -374,7 +377,7 @@ function renderCalorie() {
   out.push(h('h3', { class: 'h-date' }, '간식', h('small', { class: 'muted' }, '간식 탭의 클로버케이크 기록')),
     h('div', { class: 'card list kcal-card' }, k.cans.map(c => h('div', { class: 'kcal-row' },
       h('span', { class: 'kcal-name stack' }, c.name, h('small', {}, `${c.kcal}kcal/캔`)),
-      stepper(`${kc(c.count)}캔`, () => changeCans(ds, c, -1), () => changeCans(ds, c, 1), c.name),
+      stepper(`${kc(c.count)}캔`, () => changeCans(ds, c, -0.5), () => changeCans(ds, c, 0.5), c.name),
       h('span', { class: 'kcal-val' }, `${kc(c.total)}kcal`)))));
   return out;
 }
