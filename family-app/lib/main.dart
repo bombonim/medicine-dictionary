@@ -2,8 +2,10 @@
 // 웹 앱(https://bombonim.github.io/medicine-dictionary/family/)을 그대로 띄우고,
 // 사진을 고를 때는 앱이 직접 "갤러리 / 카메라 / 파일" 선택 창을 보여 줍니다.
 // 오늘의 한마디·생일·기념일 알림은 웹 앱이 일정을 넘겨 주면 휴대폰 안에서 예약합니다.
+// 가족 새 게시물 알림: 앱이 꺼져 있어도 15분쯤마다(안드로이드가 정함) 서버에 새 게시물이 있는지 확인합니다.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,10 +13,12 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:workmanager/workmanager.dart';
 
 const String appUrl = 'https://bombonim.github.io/medicine-dictionary/family/';
 const String appHost = 'bombonim.github.io';
@@ -24,17 +28,170 @@ const Color lightBg = Color(0xFFF3F9FD);
 const Color darkBg = Color(0xFF141B21);
 const Color accent = Color(0xFF3D9FDC);
 
+// 사진 창고와 같은 Supabase (공개용 키: 가족으로 등록된 기기만 읽을 수 있음)
+const String supaUrl = 'https://uioylmrhsewjddtshclu.supabase.co';
+const String supaKey = 'sb_publishable_kJC0Vj-S_UgxBDcx5oZUAA_TDeXQMEO';
+const String postsTask = 'family-new-posts';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await initNotifications();
   } catch (_) {}
+  try {
+    await Workmanager().initialize(callbackDispatcher);
+  } catch (_) {}
   runApp(const FamilyApp());
+}
+
+/* ---------- 가족 새 게시물 (백그라운드) ---------- */
+@pragma('vm:entry-point')
+void callbackDispatcher() {
+  Workmanager().executeTask((task, input) async {
+    try {
+      DartPluginRegistrant.ensureInitialized();
+      await checkNewPosts();
+    } catch (_) {}
+    return true;
+  });
+}
+
+// 웹 앱이 넘긴 가족 공유 정보 저장 → 확인 작업 켜기/끄기
+Future<void> saveFamilyConfig(String json) async {
+  final cfg = jsonDecode(json) as Map<String, dynamic>;
+  final prefs = await SharedPreferences.getInstance();
+  final space = cfg['space'] as String?;
+  final device = cfg['device'] as String?;
+  final on = space != null && device != null && (cfg['posts'] as bool? ?? true);
+  if (space != prefs.getString('fam_space')) {
+    // 가족이 바뀌면 지금부터 올라오는 것만 알림
+    await prefs.setString('fam_cursor', DateTime.now().toUtc().toIso8601String());
+    await prefs.setStringList('fam_seen', []);
+  }
+  if (space != null && device != null) {
+    await prefs.setString('fam_space', space);
+    await prefs.setString('fam_device', device);
+  } else {
+    await prefs.remove('fam_space');
+    await prefs.remove('fam_device');
+  }
+  await prefs.setBool('fam_posts_on', on);
+  if (on) {
+    final android = notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.requestNotificationsPermission();
+    await Workmanager().registerPeriodicTask(
+      postsTask,
+      postsTask,
+      frequency: const Duration(minutes: 15),
+      constraints: Constraints(networkType: NetworkType.connected),
+    );
+  } else {
+    await Workmanager().cancelByUniqueName(postsTask);
+  }
+}
+
+// 앱 안에서 이미 받은 게시물은 알리지 않게 기억
+Future<void> markSeen(String json) async {
+  final ids = ((jsonDecode(json) as Map<String, dynamic>)['ids'] as List? ?? const []).map((e) => e.toString());
+  final prefs = await SharedPreferences.getInstance();
+  final seen = [...?prefs.getStringList('fam_seen')];
+  for (final id in ids) {
+    if (!seen.contains(id)) seen.add(id);
+  }
+  await prefs.setStringList('fam_seen', seen.length > 300 ? seen.sublist(seen.length - 300) : seen);
+}
+
+Future<List<dynamic>> pullPosts(String space, String device, String? since) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+  try {
+    final req = await client.postUrl(Uri.parse('$supaUrl/rest/v1/rpc/family_posts_pull'));
+    req.headers.set('apikey', supaKey);
+    req.headers.set('Content-Type', 'application/json');
+    req.add(utf8.encode(jsonEncode({'p_space': space, 'p_device': device, 'p_since': since})));
+    final res = await req.close().timeout(const Duration(seconds: 30));
+    final body = await res.transform(utf8.decoder).join();
+    if (res.statusCode != 200) throw HttpException('pull ${res.statusCode}');
+    return (jsonDecode(body) as List?) ?? const [];
+  } finally {
+    client.close();
+  }
+}
+
+const NotificationDetails postDetails = NotificationDetails(
+  android: AndroidNotificationDetails(
+    'family-posts',
+    '가족 새 게시물',
+    channelDescription: '가족이 사진을 올리면 알려 줘요',
+    importance: Importance.high,
+    priority: Priority.high,
+    color: accent,
+  ),
+);
+
+Future<void> checkNewPosts() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  final space = prefs.getString('fam_space');
+  final device = prefs.getString('fam_device');
+  if (space == null || device == null || !(prefs.getBool('fam_posts_on') ?? false)) return;
+  final cursor = prefs.getString('fam_cursor');
+  final rows = await pullPosts(space, device, cursor);
+  final seen = [...?prefs.getStringList('fam_seen')];
+  var latest = cursor ?? '';
+  final fresh = <Map<String, dynamic>>[];
+  for (final r in rows) {
+    final row = r as Map<String, dynamic>;
+    final at = row['server_at'] as String? ?? '';
+    if (at.compareTo(latest) > 0) latest = at;
+    final id = row['id'] as String? ?? '';
+    if (row['deleted'] == true || row['author'] == device || id.isEmpty || seen.contains(id)) continue;
+    seen.add(id);
+    fresh.add(row);
+  }
+  if (latest.isNotEmpty) await prefs.setString('fam_cursor', latest);
+  await prefs.setStringList('fam_seen', seen.length > 300 ? seen.sublist(seen.length - 300) : seen);
+  if (fresh.isEmpty) return;
+
+  String nameOf(Map<String, dynamic> row) {
+    final data = row['data'];
+    final author = data is Map ? data['author'] : null;
+    final name = author is Map ? author['name'] : null;
+    return (name is String && name.trim().isNotEmpty) ? name.trim() : '가족';
+  }
+
+  await notifications.initialize(const InitializationSettings(android: AndroidInitializationSettings('ic_notify')));
+  String title;
+  String body;
+  String payload;
+  if (fresh.length == 1) {
+    final row = fresh.first;
+    final name = nameOf(row);
+    final data = row['data'] is Map ? row['data'] as Map : const {};
+    final photos = (data['photos'] as List?)?.length ?? 0;
+    final memo = (data['memo'] ?? data['text'] ?? '').toString().trim();
+    title = '📷 $name${iga(name)} 새 사진을 올렸어요';
+    body = memo.isNotEmpty ? memo : (photos > 1 ? '사진 $photos장' : '눌러서 보기');
+    payload = 'post:${row['id']}';
+  } else {
+    final names = fresh.map(nameOf).toSet().toList();
+    title = '📷 가족이 새 게시물 ${fresh.length}개를 올렸어요';
+    body = names.join(', ');
+    payload = 'home';
+  }
+  await notifications.show(2000 + DateTime.now().millisecondsSinceEpoch % 1000, title, body, postDetails, payload: payload);
+}
+
+// 받침에 따라 '이/가'
+String iga(String word) {
+  if (word.isEmpty) return '가';
+  final c = word.codeUnitAt(word.length - 1);
+  if (c < 0xAC00 || c > 0xD7A3) return '가';
+  return (c - 0xAC00) % 28 == 0 ? '가' : '이';
 }
 
 /* ---------- 알림 ---------- */
 final FlutterLocalNotificationsPlugin notifications = FlutterLocalNotificationsPlugin();
-final RegExp openTarget = RegExp(r'^(word|question|calendar:\d{4}-\d{2}-\d{2})$');
+final RegExp openTarget = RegExp(r'^(word|question|home|post:[A-Za-z0-9]{1,40}|calendar:\d{4}-\d{2}-\d{2})$');
 String? pendingOpen; // 알림을 눌러 앱이 열렸을 때 갈 화면
 void Function(String target)? onNotificationOpen;
 
@@ -274,6 +431,16 @@ class _WebPageState extends State<WebPage> {
     if (text.startsWith('notify:')) {
       try {
         await scheduleAll(text.substring('notify:'.length));
+      } catch (_) {}
+      return;
+    }
+    if (text.startsWith('family:') || text.startsWith('seen:')) {
+      try {
+        if (text.startsWith('family:')) {
+          await saveFamilyConfig(text.substring('family:'.length));
+        } else {
+          await markSeen(text.substring('seen:'.length));
+        }
       } catch (_) {}
       return;
     }

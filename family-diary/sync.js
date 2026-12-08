@@ -175,6 +175,7 @@ async function shareSync() {
   }
   if (recordsChanged || postsChanged) renderView();
   else if (state.view === 'more') renderShare();
+  if (window.syncFamilyConfig) syncFamilyConfig();
 }
 
 const since = iso => (iso ? new Date(new Date(iso).getTime() - 5 * 60000).toISOString() : null); // 5분 겹치게
@@ -250,6 +251,7 @@ async function syncPosts(s, args) {
   // 2) 가족 게시물 받기 (사진은 처음 한 번만 내려받아 이 폰에 저장)
   const got = (await rpc('family_posts_pull', { ...args, p_since: since(s.lastPostPull) })) || [];
   const waiting = share.pendingPosts();
+  if (window.tellSeenPosts) tellSeenPosts(got.filter(r => r.author !== myDevice()).map(r => r.id));
   let i = 0;
   for (const row of got) {
     i++;
@@ -363,6 +365,7 @@ function stopShare() {
   share.setPending({});
   share.setPendingPosts({});
   share.status = '';
+  if (window.syncFamilyConfig) syncFamilyConfig();
   renderShare();
   renderView();
   toast('가족 공유를 껐어요');

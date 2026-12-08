@@ -41,7 +41,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          flutter pub add webview_flutter webview_flutter_android image_picker path_provider "share_plus:^10.1.4" "flutter_local_notifications:^19.0.0" timezone
+          flutter pub add webview_flutter webview_flutter_android image_picker path_provider "share_plus:^10.1.4" "flutter_local_notifications:^19.0.0" timezone shared_preferences workmanager
           flutter pub get
 
       - name: Apply app settings (name, permissions, icon, gallery picker, notifications, signing)

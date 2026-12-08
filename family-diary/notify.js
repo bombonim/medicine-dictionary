@@ -3,13 +3,15 @@
    알림 일정은 여기서 만들어 앱(FamilyApp)에 넘기고, 앱이 휴대폰 안에서 예약합니다.
    - 오늘의 한마디: 매일 저녁 9시 (시각은 더보기에서 바꿀 수 있음), 앞으로 60일치
    - 생일·기념일: 1주일 전 · 전날 · 당일
-   - 질문 차례: 내 차례인 날의 전날 (아직 안 정했으면) */
+   - 질문 차례: 내 차례인 날의 전날 (아직 안 정했으면)
+   - 가족 새 게시물: 앱이 15분쯤마다 서버를 확인해서 알려 줌 (가족 공유 정보를 앱에 넘김) */
 
 const NOTIFY_KEY = 'family-notify';
 const NOTIFY_DEFAULT = {
   word: { on: true, time: '21:00' },
   events: { on: true, time: '09:00' },
   turn: { on: true, time: '20:00' },
+  posts: { on: true },
 };
 const WORD_DAYS = 60;
 const EVENT_BEFORE = [7, 1, 0];
@@ -18,11 +20,27 @@ const inApp = () => !!(window.FamilyApp && window.FamilyApp.postMessage);
 function notifySettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(NOTIFY_KEY)) || {}; } catch {}
-  return { word: { ...NOTIFY_DEFAULT.word, ...s.word }, events: { ...NOTIFY_DEFAULT.events, ...s.events }, turn: { ...NOTIFY_DEFAULT.turn, ...s.turn } };
+  return { word: { ...NOTIFY_DEFAULT.word, ...s.word }, events: { ...NOTIFY_DEFAULT.events, ...s.events }, turn: { ...NOTIFY_DEFAULT.turn, ...s.turn }, posts: { ...NOTIFY_DEFAULT.posts, ...s.posts } };
 }
 function saveNotifySettings(s) {
   try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(s)); } catch {}
   syncNotify();
+  syncFamilyConfig();
+}
+// 앱이 혼자서 가족 새 게시물을 확인할 수 있게 가족 공유 정보를 넘김 (바뀔 때만)
+let lastFamilyConfig = null;
+function syncFamilyConfig() {
+  if (!inApp() || !window.shared) return;
+  const s = shared();
+  const cfg = s && !s.removed && WORKER_URL ? { space: s.space, device: myDevice(), posts: notifySettings().posts.on } : {};
+  const msg = 'family:' + JSON.stringify(cfg);
+  if (msg === lastFamilyConfig) return;
+  lastFamilyConfig = msg;
+  window.FamilyApp.postMessage(msg);
+}
+// 앱 안에서 이미 받은 가족 게시물은 따로 알리지 않게
+function tellSeenPosts(ids) {
+  if (inApp() && ids.length) window.FamilyApp.postMessage('seen:' + JSON.stringify({ ids }));
 }
 const atOf = (ds, time) => { const d = parseDate(ds); const [hh, mm] = time.split(':').map(Number); d.setHours(hh, mm, 0, 0); return d; };
 
@@ -97,7 +115,12 @@ window.familyOpen = target => {
     while (sheetStack.length) hideSheet(sheetStack[sheetStack.length - 1]);
     history.go(-n);
   }
-  if (target === 'question') {
+  if (target === 'home' || target.startsWith('post:')) {
+    setView('home', { keepScroll: false });
+    const id = target.slice(5);
+    const show = () => { const p = id && state.posts.find(x => x.id === id); if (p) openDetail(p); return p; };
+    if (!show() && window.shareSync) shareSync().then(() => setTimeout(show, 300));
+  } else if (target === 'question') {
     setView('words', { keepScroll: false });
     if (canSetQuestion(tomorrowStr())) setTimeout(() => openQuestionSheet(tomorrowStr()), 350);
   } else if (target === 'word') {
@@ -134,8 +157,9 @@ function renderNotify() {
     row('생일 · 기념일', '1주일 전 · 전날 · 당일', s.events.on, v => update(x => { x.events.on = v; }), [
       timeInput(s.events.time, v => update(x => { x.events.time = v; })),
     ]),
+    row('가족 새 게시물', '가족이 사진을 올리면 (15분쯤 늦게 올 수 있어요)', s.posts.on, v => update(x => { x.posts.on = v; }), []),
   );
 }
 
 renderNotify();
-if (state.loaded) syncNotify();
+if (state.loaded) { syncNotify(); syncFamilyConfig(); }
