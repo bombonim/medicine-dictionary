@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AS 수리내역</title>
-<meta name="claude:search" content="가전 AS팀이 입고된 제품의 수리내역을 기록하는 모바일 업무 앱입니다. 날짜를 고르고 전화번호 가운데 4자리로 입고 건을 찾아 시리얼, 생산년월, 고장원인, 수리상태를 입력하고 수리자별 현황을 봅니다. 큰 글씨와 큰 버튼의 한 열 화면이며, 관리자는 엑셀 입고리스트 올리기, 접속 코드 발급, CSV 백업과 복구를 합니다. 서비스센터 수리 접수 대장이나 작업지시서와 비슷합니다.">
+<meta name="claude:search" content="가전 AS팀이 입고, 수리, 출고를 차례로 기록하는 모바일 업무 앱입니다. 전화번호 가운데 4자리로 제품을 찾아 입고 때 시리얼과 생산년월을 적고 부속품을 체크하고, 수리 때 고장원인과 교체 부품을 체크하고, 출고 완료를 누르면 출고 리스트 엑셀로 모입니다. 큰 글씨와 큰 버튼의 한 열 화면이며 제품마다 특이사항 댓글을 남깁니다. 서비스센터 수리 접수 대장, 입출고 관리표와 비슷합니다.">
 <style>
 /* VOICE: 차분한 업무 도구, 고령 사용자도 읽기 쉬운 큰 글씨
-   IDEA: 서비스센터의 수리 접수 대장 한 장
-   PICTURE: 조회 화면 자체 — 4자리 검색칸과 큰 접수 카드
-   COLOUR and TYPE: 흰 종이 + 진한 잉크 + 코발트 강조, 상태색 3가지 / 시스템 한글 글꼴 18px 이상
+   IDEA: 서비스센터 입·출고 대장 — 한 제품이 입고 → 수리 → 출고 칸을 차례로 채움
+   PICTURE: 조회 화면 자체 — 4자리 검색칸과 진행 단계가 보이는 큰 카드
+   COLOUR and TYPE: 흰 종이 + 진한 잉크 + 코발트 강조, 단계색(입고 파랑·수리 주황·출고 초록) / 시스템 한글 글꼴 18px 이상
    LAYOUT: 640px 이하 한 열, 위에 날짜·수리자·탭 고정 */
 :root{color-scheme:light dark;
   --bg:light-dark(#eef1f6,#0f141c);--card:light-dark(#ffffff,#18202b);--ink:light-dark(#111827,#eef2f8);
@@ -25,42 +25,57 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 .wrap{max-width:640px;margin:0 auto;padding:0 max(14px,var(--safe-r)) calc(40px + var(--safe-b)) max(14px,var(--safe-l))}
-header.top{position:sticky;top:0;z-index:10;background:var(--accent);color:var(--accent-ink);padding:calc(8px + var(--safe-t)) max(14px,var(--safe-r)) 0 max(14px,var(--safe-l))}
+header.top{position:sticky;top:0;z-index:10;background:var(--accent);color:var(--accent-ink);padding:calc(8px + var(--safe-t)) max(10px,var(--safe-r)) 0 max(10px,var(--safe-l))}
 .top-in{max-width:640px;margin:0 auto}
 .row1{display:flex;align-items:center;gap:10px;min-height:44px}
 .row1 h1{margin:0;font-size:22px;flex:1}
 .who{font-weight:800;font-size:18px;background:rgba(255,255,255,.18);padding:4px 12px;border-radius:999px;white-space:nowrap}
 .row2{display:flex;gap:8px;align-items:center;padding:6px 0 10px}
+.row2 label{font-weight:800;white-space:nowrap}
 .row2 input{flex:1;min-height:52px;border-radius:12px;border:0;padding:0 12px;font-size:19px;font-weight:700;background:var(--card);color:var(--ink)}
-.row2 button{min-height:52px;padding:0 16px;border-radius:12px;border:2px solid rgba(255,255,255,.6);background:transparent;color:var(--accent-ink);font-weight:800}
-.tabs{display:flex;gap:4px}
-.tabs button{flex:1;min-height:52px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--accent-ink);font-weight:800;font-size:18px;opacity:.85}
+.row2 button{min-height:52px;padding:0 14px;border-radius:12px;border:2px solid rgba(255,255,255,.6);background:transparent;color:var(--accent-ink);font-weight:800}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.tabs button{flex:1 0 auto;min-height:52px;padding:0 10px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--accent-ink);font-weight:800;font-size:18px;opacity:.85}
 .tabs button[aria-selected=true]{background:var(--bg);color:var(--accent);opacity:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
 h2{font-size:21px;margin:18px 0 6px}h3{font-size:19px;margin:0 0 8px}
 .hint{color:var(--ink2);font-size:16px;margin:4px 0 8px}
-label.lb{display:block;font-weight:800;margin:14px 0 6px}
+.lb{display:block;font-weight:800;margin:14px 0 6px}
 .in{display:block;width:100%;min-height:56px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-size:19px}
 .in:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
 textarea.in{min-height:88px;resize:vertical}
 .big4{font-size:34px;font-weight:800;letter-spacing:.3em;text-align:center;min-height:72px}
 .btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;margin-top:10px;padding:8px 16px;border-radius:14px;border:2px solid var(--line);background:var(--card);font-weight:800;font-size:19px;cursor:pointer;text-align:center}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.go{background:var(--good);border-color:var(--good);color:#fff}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
 .btn.small{display:inline-flex;width:auto;min-height:52px;margin:0;font-size:17px}
 .btn:disabled{opacity:.5}
-.btn:focus-visible,.choice:focus-visible,.item:focus-visible,.tabs button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.choices{display:grid;gap:8px}.choices.c2{grid-template-columns:1fr 1fr}
+.btn:focus-visible,.choice:focus-visible,.item:focus-visible,.tabs button:focus-visible,.chk:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.choices{display:grid;gap:8px}.c2{grid-template-columns:1fr 1fr}
 .choice{min-height:60px;border-radius:14px;border:2px solid var(--line);background:var(--card);font-weight:800;font-size:18px;padding:6px 8px;cursor:pointer}
 .choice[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.item{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-left:8px solid var(--accent);border-radius:16px;padding:14px 16px;margin:10px 0;cursor:pointer}
-.item.done{border-left-color:var(--good)}.item.x{border-left-color:var(--bad)}.item.swap{border-left-color:var(--warn)}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 12px;border-radius:14px;border:2px solid var(--line);background:var(--card);font-weight:700;font-size:18px;text-align:left;cursor:pointer}
+.chk::before{content:"";flex:none;width:28px;height:28px;border-radius:8px;border:3px solid var(--ink2);display:grid;place-items:center}
+.chk[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+.chk[aria-pressed=true]::before{content:"✓";background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:900;font-size:20px}
+.chk.ok[aria-pressed=true]{border-color:var(--good);background:var(--good-soft)}.chk.ok[aria-pressed=true]::before{background:var(--good);border-color:var(--good)}
+.chk.wide{grid-column:1/-1}
+.addrow{display:flex;gap:8px;margin-top:10px}.addrow .in{min-height:52px}.addrow .btn{white-space:nowrap;flex:none}
+.item{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-left:8px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;cursor:pointer}
+.item.s1{border-left-color:var(--accent)}.item.s2{border-left-color:var(--warn)}.item.s3{border-left-color:var(--good)}
 .item .nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
 .item .nm b{font-size:26px}.item .nm span{font-size:24px;font-weight:800;letter-spacing:.08em}
 .item .md{font-size:20px;font-weight:800;color:var(--accent);margin-top:2px}
-.badge{display:inline-block;margin-top:8px;padding:3px 12px;border-radius:999px;font-size:16px;font-weight:800;background:var(--soft);color:var(--accent)}
-.badge.done{background:var(--good-soft);color:var(--good)}.badge.x{background:var(--bad-soft);color:var(--bad)}.badge.swap{background:var(--warn-soft);color:var(--warn)}
-.badge.none{background:var(--bg);color:var(--ink2)}
-.ro{display:grid;grid-template-columns:5.5em 1fr;gap:6px 12px;margin:0}
+.item .sub{color:var(--ink2);font-size:16px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.st{padding:3px 10px;border-radius:999px;font-size:15px;font-weight:800;background:var(--bg);color:var(--ink2);border:1px solid var(--line)}
+.st.on1{background:var(--soft);color:var(--accent);border-color:transparent}
+.st.on2{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.st.on3{background:var(--good-soft);color:var(--good);border-color:transparent}
+.st.x{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.ro{display:grid;grid-template-columns:6em 1fr;gap:6px 12px;margin:0}
 .ro dt{color:var(--ink2);font-weight:700}.ro dd{margin:0;font-weight:700}
 .ro .em{font-size:22px;font-weight:800;color:var(--accent)}
 .count{color:var(--ink2);font-weight:700;margin:12px 2px 0}
@@ -68,6 +83,7 @@ textarea.in{min-height:88px;resize:vertical}
 .msg.bad{background:var(--bad-soft);color:var(--bad);border:2px solid var(--bad)}
 .msg.good{background:var(--good-soft);color:var(--good)}
 .msg.info{background:var(--soft);color:var(--ink)}
+.msg.warn{background:var(--warn-soft);color:var(--warn)}
 .alarm{background:var(--bad);color:#fff;border-radius:14px;padding:14px 16px;font-weight:800;margin:12px 0}
 .stat{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:19px}
 .stat:first-of-type{border-top:0}.stat b{white-space:nowrap}
@@ -76,12 +92,18 @@ textarea.in{min-height:88px;resize:vertical}
 .lst li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .lst li:first-child{border-top:0}.lst small{display:block;color:var(--ink2);font-size:15px}
 .log li{display:block;font-size:16px}.log time{color:var(--ink2);margin-right:8px;white-space:nowrap}
+.cmt{padding:10px 0;border-top:1px solid var(--line)}.cmt:first-child{border-top:0}
+.cmt .who2{font-weight:800;color:var(--accent)}.cmt time{color:var(--ink2);font-size:15px;margin-left:8px}
+.cmt p{margin:4px 0 0;white-space:pre-wrap}
+.cmt button{border:0;background:none;color:var(--bad);font-weight:700;min-height:44px;padding:0 6px;cursor:pointer}
 .code{font-size:40px;font-weight:800;letter-spacing:.15em;text-align:center;padding:10px;background:var(--soft);border-radius:12px;margin:10px 0}
 .bar{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--accent)}
 .toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:14px 20px;border-radius:14px;font-weight:800;z-index:30;max-width:calc(100% - 28px);text-align:center}
-.center{text-align:center;padding:40px 10px}
+.center{text-align:center;padding:32px 10px}
 .back{display:inline-flex;align-items:center;min-height:52px;padding:0 16px;margin-top:12px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:800;cursor:pointer}
-@media (prefers-reduced-motion:no-preference){.item:active,.btn:active,.choice:active{transform:scale(.985)}}
+.ask{border:2px solid var(--bad);background:var(--bad-soft);border-radius:14px;padding:12px 14px;margin-top:10px}
+/* 누를 때 크기를 바꾸면 버튼 가장자리 터치가 씹혀서 색만 바꿈 */
+.item:active,.btn:active,.choice:active,.chk:active{filter:brightness(.92)}
 </style>
 </head>
 <body>
@@ -92,14 +114,22 @@ textarea.in{min-height:88px;resize:vertical}
 {
 const STATUSES = ['수리완료', '교체(본체출고)', '수리불가'];
 const FAULTS = ['고객과실(유)', '내부과실(무)'];
-const COLS = [['접수번호','id'],['날짜','date'],['이름','name'],['연락처(중간)','phone4'],['모델','model'],['증상','symptom'],['시리얼','serial'],['생산년월','mfg'],['입고부속품','partsIn'],['고장원인','cause'],['수리부품','partsUsed'],['수리횟수','count'],['과실','fault'],['수리상태','status'],['수리자','repairer']];
-const S = { db:null, user:null, dl:null, uid:null, owner:false, ini:'', ch:'', date:'', tab:'search', q:'', items:[], loaded:false, stale:false, err:'', unsub:null, detail:null, access:[], unsubAccess:null, audit:[], unsubAudit:null, backup:null, unsubBackup:null, imp:null, rest:null, tsv:'' };
+const OK_PART = '정상작동(교체 없음)';
+const SEP = ' | ';
+// 백업 CSV 열 순서 (첫 열 접수번호)
+const COLS = [['접수번호','id'],['날짜','date'],['이름','name'],['연락처(중간)','phone4'],['모델','model'],['증상','symptom'],['시리얼','serial'],['생산년월','mfg'],['입고부속품','partsIn'],['입고처리자','inBy'],['입고처리시각','inAt'],['고장원인','cause'],['수리부품','partsUsed'],['수리횟수','count'],['과실','fault'],['수리상태','status'],['수리자','repairer'],['수리일','repairDate'],['출고일','shipDate'],['출고자','shippedBy'],['출고시각','shippedAt'],['리스트저장시각','listedAt']];
+const SHIP_COLS = [['출고일','shipDate'],['접수번호','id'],['입고일','date'],['이름','name'],['연락처(중간)','phone4'],['모델','model'],['증상','symptom'],['시리얼','serial'],['생산년월','mfg'],['입고부속품','partsIn'],['고장원인','cause'],['교체부품','partsUsed'],['수리횟수','count'],['과실','fault'],['수리상태','status'],['수리자','repairer'],['출고자','shippedBy'],['특이사항','notes']];
+const S = { db:null, user:null, dl:null, uid:null, owner:false, ini:'', ch:'', date:'', tab:'in', q:'',
+  day:[], dayLoaded:false, dayStale:false, dayErr:'', wait:[], waitLoaded:false, shipped:[], repaired:[], models:new Map(),
+  unsub:{}, detail:null, cmts:[], unsubCmt:null, access:[], audit:[], backup:null, rest:null, tsv:'' };
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const today = () => ymd(new Date());
 const nowIso = () => new Date().toISOString();
 const fmtTime = iso => { if (!iso) return ''; const d = new Date(iso); return ymd(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const arr = v => Array.isArray(v) ? v : (v ? String(v).split(/\s*\|\s*/).filter(Boolean) : []);
+const joinA = v => arr(v).join(SEP);
 S.date = today();
 
 function h(tag, props, ...kids) {
@@ -118,7 +148,8 @@ function h(tag, props, ...kids) {
 }
 const $ = id => document.getElementById(id);
 const clear = el => { while (el.firstChild) el.firstChild.remove(); return el; };
-
+// append이 null을 글자로 넣지 않게 걸러서 붙임
+const put = (el, ...kids) => { el.append(...kids.flat(9).filter(x => x != null && x !== false)); return el; };
 let toastT;
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2800); }
 
@@ -128,10 +159,7 @@ async function sha(text) {
 }
 function newCode() {
   let s = '';
-  while (s.length < 8) {
-    const a = new Uint8Array(16); crypto.getRandomValues(a);
-    for (const b of a) if (b < 250 && s.length < 8) s += String(b % 10);
-  }
+  while (s.length < 8) { const a = new Uint8Array(16); crypto.getRandomValues(a); for (const b of a) if (b < 250 && s.length < 8) s += String(b % 10); }
   return s;
 }
 // 숫자만 뽑아 가운데 4자리만. 전체 번호는 어디에도 남기지 않음
@@ -144,18 +172,21 @@ function phone4(raw) {
   }
   return d ? d.padStart(4, '0') : '';
 }
-const statusCls = s => s === '수리완료' ? 'done' : s === '수리불가' ? 'x' : s ? 'swap' : '';
+const modelKey = m => String(m || '').toUpperCase().replace(/\s+/g, '');
+async function modelDocId(m) { return 'm' + (await sha(modelKey(m))).slice(0, 24); }
+const modelOf = m => S.models.get(modelKey(m)) || null;
+const stageOf = it => it.shippedAt ? 3 : it.status ? 2 : it.inAt ? 1 : 0;
 const profRef = () => S.db.collection('data/users/' + S.uid).doc('profile');
 const saveProfile = () => profRef().set({ ini: S.ini, ch: S.ch });
+const permMsg = err => '저장하지 못했어요. 이 앱에 쓰기 권한(참여자 이상)이 있는지 관리자에게 확인해 주세요. (' + ((err && err.code) || '오류') + ')';
 
 function audit(action, item = '', extra = '') {
   if (!S.db) return;
   S.db.collection('audit').add({ uid: S.uid || '', ini: S.ini || '', action, item: String(item), extra: String(extra), at: nowIso() }).catch(() => {});
 }
-
 function screen(...kids) { const app = clear($('app')); app.append(h('div', { class: 'wrap' }, kids)); }
 
-// ───────── 시작 ─────────
+// ───────── 시작 · 접속 코드 · 이니셜 ─────────
 async function boot() {
   for (let i = 0; i < 50 && !window.claude; i++) await new Promise(r => setTimeout(r, 100));
   if (!window.claude) return screen(h('p', { class: 'center', text: 'claude.ai에서 이 페이지를 열어 주세요.' }));
@@ -172,9 +203,7 @@ async function boot() {
   S.ini = p.ini || ''; S.ch = p.ch || '';
   if (!S.owner) {
     let ok = false;
-    if (S.ch) {
-      try { const a = await S.db.doc('access/' + S.ch).get(); const d = a.exists ? a.data() : null; ok = !!d && d.active === true && d.usedBy === S.uid; } catch {}
-    }
+    if (S.ch) { try { const a = await S.db.doc('access/' + S.ch).get(); const d = a.exists ? a.data() : null; ok = !!d && d.active === true && d.usedBy === S.uid; } catch {} }
     if (!ok) return showGate(S.ch ? '접속 코드가 차단되었거나 더 이상 쓸 수 없어요. 관리자에게 새 코드를 받아 주세요.' : '');
   }
   afterGate();
@@ -186,8 +215,7 @@ function showGate(note) {
   const msg = h('div');
   const btn = h('button', { class: 'btn pri', type: 'submit', text: '입장하기' });
   const form = h('form', { class: 'card', onsubmit: async e => {
-    e.preventDefault();
-    clear(msg);
+    e.preventDefault(); clear(msg);
     const nm = name.value.replace(/\s+/g, ''), cd = code.value.replace(/\D/g, '');
     if (!nm || cd.length !== 8) return msg.append(h('p', { class: 'msg bad', text: '이름과 8자리 숫자 코드를 모두 입력해 주세요.' }));
     btn.disabled = true; btn.textContent = '확인 중…';
@@ -214,8 +242,7 @@ function showGate(note) {
     h('p', { class: 'hint', text: '관리자에게 받은 이름과 8자리 코드를 입력하세요. 한 번 입장하면 다음부터는 자동으로 열려요.' }),
     note ? h('p', { class: 'msg bad', text: note }) : null,
     h('label', { class: 'lb', for: 'g-name', text: '이름' }), name,
-    h('label', { class: 'lb', for: 'g-code', text: '접속 코드 (숫자 8자리)' }), code,
-    msg, btn);
+    h('label', { class: 'lb', for: 'g-code', text: '접속 코드 (숫자 8자리)' }), code, msg, btn);
   screen(h('h2', { text: 'AS 수리내역' }), form);
 }
 
@@ -229,49 +256,53 @@ function showIni() {
     const v = inp.value.trim().toUpperCase();
     if (!v) return clear(msg).append(h('p', { class: 'msg bad', text: '이니셜을 입력해 주세요.' }));
     S.ini = v;
-    try { await saveProfile(); } catch { clear(msg).append(h('p', { class: 'msg bad', text: '저장하지 못했어요. 이 앱의 사용 권한(참여자 이상)을 관리자에게 확인해 주세요.' })); return; }
+    try { await saveProfile(); } catch (err) { clear(msg).append(h('p', { class: 'msg bad', text: permMsg(err) })); return; }
     audit('수리자 등록', '', v);
     enterApp();
   } },
-    h('p', { class: 'hint', text: '처음 한 번만 해요. 저장할 때 이 이니셜이 수리자로 기록돼요. 이 정보는 본인만 볼 수 있어요.' }),
+    h('p', { class: 'hint', text: '처음 한 번만 해요. 입고·수리·출고·댓글에 이 이니셜이 남아요. 이 정보는 본인만 볼 수 있어요.' }),
     h('label', { class: 'lb', for: 'ini', text: '내 이니셜 (예: KJS)' }), inp, msg,
     h('button', { class: 'btn pri', type: 'submit', text: '등록하기' })));
 }
 
 // ───────── 앱 본체 ─────────
+const TABS = [['in', '입고'], ['fix', '수리'], ['out', '출고'], ['stats', '현황']];
 function enterApp() {
   audit('입장');
   const app = clear($('app'));
-  const dateIn = h('input', { type: 'date', id: 'date', value: S.date, 'aria-label': '날짜', onchange: e => { if (!e.target.value) return; S.date = e.target.value; S.detail = null; subscribeDate(); renderMain(); } });
-  const tabs = [['search', '입고 조회'], ['stats', '수리 현황']].concat(S.owner ? [['admin', '관리자']] : []);
+  const dateIn = h('input', { type: 'date', id: 'date', value: S.date, onchange: e => { if (!e.target.value) return; S.date = e.target.value; closeDetail(false); subscribeDate(); renderMain(); } });
+  const tabs = TABS.concat(S.owner ? [['admin', '관리자']] : []);
   app.append(
     h('header', { class: 'top' }, h('div', { class: 'top-in' },
       h('div', { class: 'row1' }, h('h1', { text: 'AS 수리내역' }), h('span', { class: 'who', text: '수리자 ' + S.ini })),
-      h('div', { class: 'row2' }, dateIn, h('button', { type: 'button', text: '오늘', onclick: () => { dateIn.value = today(); dateIn.dispatchEvent(new Event('change')); } })),
-      h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k), text: l, onclick: () => { S.tab = k; S.detail = null; renderMain(); } }))))),
+      h('div', { class: 'row2' }, h('label', { for: 'date', text: '날짜' }), dateIn, h('button', { type: 'button', text: '오늘', onclick: () => { dateIn.value = today(); dateIn.dispatchEvent(new Event('change')); } })),
+      h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k), text: l, onclick: () => { S.tab = k; closeDetail(false); renderMain(); } }))))),
     h('main', { class: 'wrap', id: 'main' }));
   subscribeDate();
-  if (S.owner) {
-    S.unsubBackup = S.db.doc('meta/backup').onSnapshot(s => { S.backup = s.exists ? s.data() : null; if (S.tab === 'admin' && !S.detail) renderBackupBox(); }, () => {});
-  }
+  // 출고 대기: 입고 날짜와 상관없이 아직 출고 안 된 모든 건
+  S.unsub.wait = S.db.collection('intake').where('shipDate', '==', '').onSnapshot(s => { S.wait = s.docs.map(d => d.data()).filter(Boolean); S.waitLoaded = true; refreshView(); }, () => { S.waitLoaded = true; refreshView(); });
+  S.unsub.models = S.db.collection('models').onSnapshot(s => { S.models = new Map(s.docs.map(d => d.data()).filter(Boolean).map(m => [modelKey(m.model), m])); if (S.tab === 'admin' && !S.detail) renderModelList(); }, () => {});
+  if (S.owner) S.unsub.backup = S.db.doc('meta/backup').onSnapshot(s => { S.backup = s.exists ? s.data() : null; if (S.tab === 'admin' && !S.detail) renderBackupBox(); }, () => {});
   renderMain();
 }
 
 function subscribeDate() {
-  if (S.unsub) S.unsub();
-  S.items = []; S.loaded = false; S.stale = false; S.err = '';
-  const t = setTimeout(() => { S.stale = true; refreshView(); }, 10000);
-  S.unsub = S.db.collection('intake').where('date', '==', S.date).onSnapshot(snap => {
-    if (!snap.metadata.fromCache) { clearTimeout(t); S.stale = false; }
-    S.loaded = true;
-    S.items = snap.docs.map(d => d.data()).filter(Boolean).sort((a, b) => String(a.id).localeCompare(String(b.id)));
-    refreshView();
-  }, err => { clearTimeout(t); S.loaded = true; S.err = err.code || 'error'; refreshView(); });
+  ['day', 'shipped', 'repaired'].forEach(k => S.unsub[k] && S.unsub[k]());
+  S.day = []; S.dayLoaded = false; S.dayStale = false; S.dayErr = ''; S.shipped = []; S.repaired = [];
+  const t = setTimeout(() => { S.dayStale = true; refreshView(); }, 10000);
+  const col = S.db.collection('intake');
+  const sortId = a => a.sort((x, y) => String(x.id).localeCompare(String(y.id)));
+  S.unsub.day = col.where('date', '==', S.date).onSnapshot(snap => {
+    if (!snap.metadata.fromCache) { clearTimeout(t); S.dayStale = false; }
+    S.dayLoaded = true; S.day = sortId(snap.docs.map(d => d.data()).filter(Boolean)); refreshView();
+  }, err => { clearTimeout(t); S.dayLoaded = true; S.dayErr = err.code || 'error'; refreshView(); });
+  S.unsub.shipped = col.where('shipDate', '==', S.date).onSnapshot(s => { S.shipped = sortId(s.docs.map(d => d.data()).filter(Boolean)); refreshView(); }, () => {});
+  S.unsub.repaired = col.where('repairDate', '==', S.date).onSnapshot(s => { S.repaired = s.docs.map(d => d.data()).filter(Boolean); refreshView(); }, () => {});
 }
-// 입력칸이 포커스를 잃지 않게 결과 영역만 다시 그림
+// 검색칸이 포커스를 잃지 않게 결과 영역만 다시 그림
 function refreshView() {
   if (S.detail) return;
-  if (S.tab === 'search') renderResults();
+  if (S.tab === 'in' || S.tab === 'fix' || S.tab === 'out') renderResults();
   else if (S.tab === 'stats') renderMain();
 }
 
@@ -285,111 +316,304 @@ function renderMain() {
   renderSearch(main);
 }
 
-// ───────── 입고 조회 ─────────
+// ───────── 조회 (입고 · 수리 · 출고 공통) ─────────
+const HELP = {
+  in: '입고된 제품을 찾아 시리얼·생산년월을 적고 부속품을 체크하세요.',
+  fix: '수리할 제품을 찾아 고장원인과 교체 부품을 기록하세요.',
+  out: '출고할 제품을 찾으세요. 입고 날짜와 상관없이 아직 출고 안 된 제품이 모두 나와요.',
+};
 function renderSearch(main) {
   const q = h('input', { class: 'in big4', id: 'q', type: 'text', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 4, autocomplete: 'off', placeholder: '1234', value: S.q,
     oninput: e => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; S.q = v; renderResults(); } });
-  main.append(
-    h('label', { class: 'lb', for: 'q', text: '전화번호 가운데 4자리' }), q,
-    h('div', { id: 'results' }));
+  main.append(h('p', { class: 'hint', text: HELP[S.tab] }), h('label', { class: 'lb', for: 'q', text: '전화번호 가운데 4자리' }), q, h('div', { id: 'results' }));
+  if (S.tab === 'out') main.append(h('div', { id: 'ship-today' }));
   renderResults();
 }
 
-function itemCard(it) {
-  const cls = statusCls(it.status);
-  return h('button', { type: 'button', class: 'item ' + cls, onclick: () => { S.detail = { ...it }; renderMain(); } },
+function steps(it) {
+  const s = stageOf(it);
+  return h('div', { class: 'steps' },
+    h('span', { class: 'st' + (s >= 1 ? ' on1' : ''), text: s >= 1 ? '입고 ✓' : '입고 전' }),
+    h('span', { class: 'st' + (it.status === '수리불가' ? ' x' : s >= 2 ? ' on2' : ''), text: it.status ? it.status : '수리 전' }),
+    h('span', { class: 'st' + (s >= 3 ? ' on3' : ''), text: s >= 3 ? '출고 ' + (it.shipDate || '').slice(5).replace('-', '/') : '출고 전' }),
+    it.cmtN ? h('span', { class: 'st', text: '💬 ' + it.cmtN }) : null);
+}
+function itemCard(it, mode) {
+  return h('button', { type: 'button', class: 'item s' + stageOf(it), onclick: () => openDetail(it, mode) },
     h('div', { class: 'nm' }, h('b', { text: it.name || '이름 없음' }), h('span', { text: it.phone4 || '----' })),
     h('div', { class: 'md', text: it.model || '모델 없음' }),
-    h('span', { class: 'badge ' + (cls || 'none'), text: it.status ? it.status + (it.repairer ? ' · ' + it.repairer : '') : '처리 전' }));
+    mode === 'out' ? h('div', { class: 'sub', text: '입고 ' + it.date }) : null,
+    steps(it));
 }
 
 function renderResults() {
   const el = $('results');
   if (!el) return;
   clear(el);
-  if (S.err) return el.append(h('p', { class: 'msg bad', text: '목록을 불러오지 못했어요. 이 앱을 볼 권한이 있는지 관리자에게 확인해 주세요.' }));
-  if (!S.loaded) return el.append(h('p', { class: 'count', text: S.stale ? '연결이 늦어요. 잠시만 기다려 주세요…' : '불러오는 중…' }));
-  const list = S.q ? S.items.filter(it => String(it.phone4 || '').includes(S.q)) : S.items;
-  if (S.stale) el.append(h('p', { class: 'msg info', text: '최신 내용이 아닐 수 있어요.' }));
-  el.append(h('p', { class: 'count', text: S.date + ' 입고 ' + (S.q ? '· "' + S.q + '" ' : '') + list.length + '건' }));
-  if (!list.length) return el.append(h('p', { class: 'center', text: S.items.length ? '맞는 건이 없어요. 번호를 다시 확인해 주세요.' : '이 날짜에 입고된 건이 없어요.' }));
-  list.forEach(it => el.append(itemCard(it)));
+  const mode = S.tab;
+  const loaded = mode === 'out' ? S.waitLoaded : S.dayLoaded;
+  if (S.dayErr && mode !== 'out') return el.append(h('p', { class: 'msg bad', text: '목록을 불러오지 못했어요. 이 앱을 볼 권한이 있는지 관리자에게 확인해 주세요.' }));
+  if (!loaded) return el.append(h('p', { class: 'count', text: S.dayStale ? '연결이 늦어요. 잠시만 기다려 주세요…' : '불러오는 중…' }));
+  let base = mode === 'out' ? [...S.wait].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id))) : S.day;
+  // 할 일이 위로: 입고 탭은 입고 전, 수리 탭은 수리 전 먼저
+  if (mode === 'in') base = [...base].sort((a, b) => (stageOf(a) >= 1) - (stageOf(b) >= 1));
+  if (mode === 'fix') base = [...base].sort((a, b) => (stageOf(a) >= 2) - (stageOf(b) >= 2));
+  const list = S.q ? base.filter(it => String(it.phone4 || '').includes(S.q)) : base;
+  if (S.dayStale && mode !== 'out') el.append(h('p', { class: 'msg info', text: '최신 내용이 아닐 수 있어요.' }));
+  el.append(h('p', { class: 'count', text: (mode === 'out' ? '출고 대기 ' : S.date + ' 입고 ') + (S.q ? '· "' + S.q + '" ' : '') + list.length + '건' }));
+  if (!list.length) el.append(h('p', { class: 'center', text: base.length ? '맞는 건이 없어요. 번호를 다시 확인해 주세요.' : mode === 'out' ? '출고할 제품이 없어요.' : '이 날짜에 입고된 건이 없어요.' }));
+  list.forEach(it => el.append(itemCard(it, mode)));
+  if (mode === 'out') renderShipToday();
 }
 
-// ───────── 상세 / 수리내역서 ─────────
-function renderDetail(main) {
-  const it = S.detail;
-  const field = (id, label, props = {}) => [h('label', { class: 'lb', for: id, text: label }), h(props.multi ? 'textarea' : 'input', { class: 'in', id, value: it[props.key] ?? '', autocomplete: 'off', ...props.attrs })];
-  const choice = (key, opts, cls) => h('div', { class: 'choices ' + cls, role: 'group' }, opts.map(o => h('button', { type: 'button', class: 'choice', 'aria-pressed': String(it[key] === o), text: o,
-    onclick: e => { it[key] = it[key] === o ? '' : o; e.currentTarget.parentNode.querySelectorAll('.choice').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === it[key]))); } })));
-  const msg = h('div');
-  const save = h('button', { type: 'button', class: 'btn pri', text: '저장하기', onclick: async () => {
-    clear(msg);
-    if (!it.status) { msg.append(h('p', { class: 'msg bad', text: '수리상태를 골라 주세요.' })); return; }
-    const v = id => $(id).value.trim();
-    const cnt = v('f-count').replace(/\D/g, '');
-    const body = { serial: v('f-serial').toUpperCase(), mfg: v('f-mfg'), partsIn: v('f-partsIn'), cause: v('f-cause'), partsUsed: v('f-partsUsed'),
-      count: cnt === '' ? '' : Number(cnt), fault: it.fault || '', status: it.status, repairer: S.ini, repairerUid: S.uid, savedAt: nowIso() };
-    save.disabled = true; save.textContent = '저장 중…';
+function renderShipToday() {
+  const el = $('ship-today');
+  if (!el) return;
+  clear(el).append(h('h2', { text: S.date + ' 출고 ' + S.shipped.length + '건' }));
+  S.shipped.forEach(it => el.append(itemCard(it, 'view')));
+  el.append(h('section', { class: 'card', id: 'list-box' }));
+  renderListBox();
+}
+
+// ───────── 출고 리스트 (엑셀) ─────────
+async function notesOf(id) {
+  try { const s = await S.db.collection('intake/' + id + '/comments').orderBy('at').get(); return s.docs.map(d => d.data()).filter(Boolean).map(c => c.ini + ': ' + c.text).join(' / '); } catch { return ''; }
+}
+async function xlsxBlob(cols, rows, sheet) {
+  if (!window.XLSX) throw new Error('엑셀 기능을 아직 불러오는 중이에요. 잠시 후 다시 눌러 주세요.');
+  const ws = XLSX.utils.aoa_to_sheet([cols.map(c => c[0]), ...rows.map(r => cols.map(c => Array.isArray(r[c[1]]) ? r[c[1]].join(', ') : (r[c[1]] ?? '')))]);
+  ws['!cols'] = cols.map(c => ({ wch: Math.max(8, Math.min(40, c[0].length * 2 + 4)) }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, sheet);
+  return new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })]);
+}
+function renderListBox() {
+  const box = $('list-box');
+  if (!box) return;
+  const btn = h('button', { type: 'button', class: 'btn pri', text: '출고 리스트 엑셀 저장', onclick: async () => {
+    btn.disabled = true; btn.textContent = '모으는 중…';
     try {
-      await S.db.doc('intake/' + it.id).update(body);
-      audit('저장', it.id, it.status);
-      S.detail = null;
-      toast('저장했어요 ✓');
-      renderMain();
-    } catch (err) {
-      msg.append(h('p', { class: 'msg bad', text: '저장하지 못했어요. 이 앱에 쓰기 권한(참여자 이상)이 있는지 관리자에게 확인해 주세요. (' + (err.code || '오류') + ')' }));
-      save.disabled = false; save.textContent = '저장하기';
-    }
+      const s = await S.db.collection('intake').where('listedAt', '==', '').get();
+      const rows = s.docs.map(d => ({ ...d.data() })).filter(r => r.shippedAt).sort((a, b) => String(a.shippedAt).localeCompare(String(b.shippedAt)));
+      if (!rows.length) { toast('새로 출고된 건이 없어요'); }
+      else {
+        for (const r of rows) r.notes = await notesOf(r.id);
+        const blob = await xlsxBlob(SHIP_COLS, rows, '출고리스트');
+        const res = await saveFile('출고리스트_' + stamp() + '.xlsx', blob);
+        if (res && res.status === 'saved') {
+          const at = nowIso();
+          for (const r of rows) await S.db.doc('intake/' + r.id).update({ listedAt: at });
+          audit('출고 리스트 저장', '', rows.length + '건');
+          toast(rows.length + '건을 리스트로 저장했어요');
+        }
+      }
+    } catch (err) { if (err && err.code !== 'declined') toast(err.message && !err.code ? err.message : '저장하지 못했어요'); }
+    btn.disabled = false; btn.textContent = '출고 리스트 엑셀 저장';
   } });
-  main.append(
-    h('button', { type: 'button', class: 'back', text: '← 목록으로', onclick: () => { S.detail = null; renderMain(); } }),
-    h('section', { class: 'card' }, h('h3', { text: '접수 정보' }),
-      h('dl', { class: 'ro' },
-        h('dt', { text: '이름' }), h('dd', { class: 'em', text: it.name || '-' }),
-        h('dt', { text: '연락처' }), h('dd', { text: '●●●-' + (it.phone4 || '----') + '-●●●●' }),
-        h('dt', { text: '모델' }), h('dd', { class: 'em', text: it.model || '-' }),
-        h('dt', { text: '증상' }), h('dd', { text: it.symptom || '-' }),
-        h('dt', { text: '접수번호' }), h('dd', { text: it.id }),
-        it.repairer ? [h('dt', { text: '마지막 저장' }), h('dd', { text: it.repairer + ' · ' + fmtTime(it.savedAt) })] : null)),
-    h('section', { class: 'card' }, h('h3', { text: '수리 내역' }),
-      field('f-serial', '시리얼번호 (4자리)', { key: 'serial', attrs: { maxLength: 4, autocapitalize: 'characters', spellcheck: false, placeholder: '예: 7A31' } }),
-      field('f-mfg', '제품 생산년월', { key: 'mfg', attrs: { type: 'month' } }),
-      field('f-partsIn', '입고된 부속품', { key: 'partsIn', attrs: { placeholder: '예: 리모컨, 전원선' } }),
-      field('f-cause', '고장원인', { key: 'cause', multi: true, attrs: { rows: 3 } }),
-      field('f-partsUsed', '교체/수리 부품', { key: 'partsUsed', multi: true, attrs: { rows: 2 } }),
-      field('f-count', '수리횟수', { key: 'count', attrs: { inputMode: 'numeric', pattern: '[0-9]*', maxLength: 3, placeholder: '숫자' } }),
-      h('div', { class: 'lb', text: '과실여부' }), choice('fault', FAULTS, 'c2'),
-      h('div', { class: 'lb', text: '수리상태 (꼭 선택)' }), choice('status', STATUSES, ''),
-      msg, save,
-      h('p', { class: 'hint', text: '저장하면 수리자 ' + S.ini + '(으)로 기록돼요.' })));
+  put(clear(box), h('h3', { text: '출고 리스트' }),
+    h('p', { class: 'hint', text: '아직 리스트로 저장하지 않은 출고 건을 모두 모아 엑셀 파일 하나로 저장해요. 저장한 건은 일정 기간 뒤 관리자가 한꺼번에 지울 수 있어요.' }), btn);
 }
 
-// ───────── 수리 현황 ─────────
+// ───────── 상세 (입고 · 수리 · 출고 · 보기) ─────────
+function openDetail(it, mode) {
+  S.detail = { mode, it: JSON.parse(JSON.stringify(it)) };
+  S.cmts = [];
+  if (S.unsubCmt) S.unsubCmt();
+  S.unsubCmt = S.db.collection('intake/' + it.id + '/comments').orderBy('at').onSnapshot(s => { S.cmts = s.docs.map(d => d.data()).filter(Boolean); renderComments(); }, () => {});
+  renderMain();
+}
+function closeDetail(render = true) {
+  if (S.unsubCmt) { S.unsubCmt(); S.unsubCmt = null; }
+  S.detail = null;
+  if (render) renderMain();
+}
+
+function infoCard(it) {
+  const row = (k, v, em) => v ? [h('dt', { text: k }), h('dd', { class: em ? 'em' : '', text: v })] : null;
+  return h('section', { class: 'card' }, h('h3', { text: '접수 정보' }),
+    h('dl', { class: 'ro' },
+      row('이름', it.name || '-', true), row('연락처', '●●●-' + (it.phone4 || '----') + '-●●●●'),
+      row('모델', it.model || '-', true), row('증상', it.symptom || '-'), row('입고일', it.date), row('접수번호', it.id)),
+    steps(it));
+}
+function historyCard(it, withFix) {
+  const row = (k, v) => v ? [h('dt', { text: k }), h('dd', { text: v })] : null;
+  return h('section', { class: 'card' }, h('h3', { text: withFix ? '입고 · 수리 내역' : '입고 내역' }),
+    h('dl', { class: 'ro' },
+      row('시리얼', it.serial), row('생산년월', it.mfg), row('부속품', joinA(it.partsIn) || (it.inAt ? '없음' : '')),
+      row('입고 처리', it.inBy ? it.inBy + ' · ' + fmtTime(it.inAt) : '아직 안 함'),
+      withFix ? [row('고장원인', it.cause), row('교체부품', joinA(it.partsUsed)), row('수리횟수', it.count === '' || it.count == null ? '' : String(it.count)), row('과실', it.fault), row('수리상태', it.status || '아직 안 함'), row('수리자', it.repairer ? it.repairer + ' · ' + fmtTime(it.savedAt) : '')] : null,
+      it.shippedAt ? [row('출고', it.shipDate + ' · ' + it.shippedBy), row('리스트', it.listedAt ? fmtTime(it.listedAt) + ' 저장' : '아직 안 함')] : null));
+}
+
+// 체크박스 목록: 모델에 등록된 항목 + 이미 체크된 항목, 맨 아래 목록에 추가
+function checkList(it, field, kind) {
+  const box = h('div');
+  const draw = () => {
+    const m = modelOf(it.model);
+    const reg = m ? arr(m[kind]) : [];
+    const sel = arr(it[field]);
+    const all = [...new Set([...reg, ...sel.filter(x => x !== OK_PART)])];
+    const toggle = v => { let s = arr(it[field]); if (v === OK_PART) s = s.includes(OK_PART) ? [] : [OK_PART]; else { s = s.filter(x => x !== OK_PART); s = s.includes(v) ? s.filter(x => x !== v) : [...s, v]; } it[field] = s; draw(); };
+    const items = all.map(v => h('button', { type: 'button', class: 'chk', 'aria-pressed': String(sel.includes(v)), text: v, onclick: () => toggle(v) }));
+    if (field === 'partsUsed') items.unshift(h('button', { type: 'button', class: 'chk ok wide', 'aria-pressed': String(sel.includes(OK_PART)), text: OK_PART, onclick: () => toggle(OK_PART) }));
+    const addIn = h('input', { class: 'in', placeholder: kind === 'accessories' ? '예: 리모컨' : '예: 메인보드', autocomplete: 'off', 'aria-label': '목록에 추가할 항목' });
+    const addBtn = h('button', { type: 'button', class: 'btn small', text: '추가', onclick: async () => {
+      const v = addIn.value.trim(); if (!v) return;
+      addBtn.disabled = true;
+      try { await addToModel(it.model, kind, v); it[field] = [...arr(it[field]).filter(x => x !== OK_PART), v]; draw(); }
+      catch (err) { toast(permMsg(err)); addBtn.disabled = false; }
+    } });
+    put(clear(box),
+      reg.length ? null : h('p', { class: 'msg warn', text: '이 모델(' + (it.model || '모델 없음') + ')에 등록된 ' + (kind === 'accessories' ? '부속품' : '부품') + '이 없어요. 아래에서 추가하면 다음부터 체크만 하면 돼요.' }),
+      h('div', { class: 'checks' }, items),
+      h('div', { class: 'addrow' }, addIn, addBtn),
+      h('p', { class: 'hint', text: '추가한 항목은 이 모델 목록에 저장돼요.' }));
+  };
+  draw();
+  return box;
+}
+async function addToModel(model, kind, v) {
+  const id = await modelDocId(model);
+  const m = modelOf(model) || { id, model, accessories: [], parts: [] };
+  const next = { id, model: m.model || model, accessories: arr(m.accessories), parts: arr(m.parts) };
+  if (!next[kind].includes(v)) next[kind] = [...next[kind], v];
+  await S.db.doc('models/' + id).set(next);
+  S.models.set(modelKey(model), next);
+  audit('모델 목록 추가', model, (kind === 'accessories' ? '부속품 ' : '부품 ') + v);
+}
+
+function choice(it, key, opts, cls) {
+  return h('div', { class: 'choices ' + cls, role: 'group' }, opts.map(o => h('button', { type: 'button', class: 'choice', 'aria-pressed': String(it[key] === o), text: o,
+    onclick: e => { it[key] = it[key] === o ? '' : o; e.currentTarget.parentNode.querySelectorAll('.choice').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === it[key]))); } })));
+}
+
+function saveButton(label, cls, run) {
+  const msg = h('div');
+  const btn = h('button', { type: 'button', class: 'btn ' + cls, text: label, onclick: async () => {
+    clear(msg); btn.disabled = true; const old = btn.textContent; btn.textContent = '저장 중…';
+    try { const r = await run(msg); if (r === false) { btn.disabled = false; btn.textContent = old; } }
+    catch (err) { msg.append(h('p', { class: 'msg bad', text: permMsg(err) })); btn.disabled = false; btn.textContent = old; }
+  } });
+  return [msg, btn];
+}
+
+function renderDetail(main) {
+  const { mode, it } = S.detail;
+  const v = id => $(id).value.trim();
+  main.append(h('button', { type: 'button', class: 'back', text: '← 목록으로', onclick: () => closeDetail() }), infoCard(it));
+  if (mode === 'in') {
+    main.append(h('section', { class: 'card' }, h('h3', { text: '입고 처리' }),
+      h('label', { class: 'lb', for: 'f-serial', text: '시리얼번호 (4자리)' }),
+      h('input', { class: 'in', id: 'f-serial', value: it.serial || '', maxLength: 4, autocapitalize: 'characters', spellcheck: false, autocomplete: 'off', placeholder: '예: 7A31' }),
+      h('label', { class: 'lb', for: 'f-mfg', text: '제품 생산년월' }),
+      h('input', { class: 'in', id: 'f-mfg', type: 'month', value: it.mfg || '' }),
+      h('div', { class: 'lb', text: '입고된 부속품 (있는 것만 체크)' }), checkList(it, 'partsIn', 'accessories'),
+      saveButton(it.inAt ? '입고 내용 고쳐 저장' : '입고 저장', 'pri', async msg => {
+        const body = { serial: v('f-serial').toUpperCase(), mfg: v('f-mfg'), partsIn: arr(it.partsIn), inBy: S.ini, inUid: S.uid, inAt: nowIso() };
+        if (!body.serial && !body.mfg) { msg.append(h('p', { class: 'msg bad', text: '시리얼번호나 생산년월을 적어 주세요.' })); return false; }
+        await S.db.doc('intake/' + it.id).update(body);
+        audit('입고 저장', it.id, body.partsIn.length + '개 부속품');
+        toast('입고 저장했어요 ✓'); closeDetail();
+      })));
+  } else if (mode === 'fix') {
+    if (!it.inAt) main.append(h('p', { class: 'msg warn', text: '아직 입고 처리(시리얼·부속품)가 안 된 제품이에요. 수리 기록은 저장할 수 있어요.' }));
+    main.append(historyCard(it, false), h('section', { class: 'card' }, h('h3', { text: '수리 기록' }),
+      h('label', { class: 'lb', for: 'f-cause', text: '고장원인' }),
+      h('textarea', { class: 'in', id: 'f-cause', rows: 3, value: it.cause || '', placeholder: '예: 배수 펌프 막힘' }),
+      h('div', { class: 'lb', text: '교체한 부품 (체크)' }), checkList(it, 'partsUsed', 'parts'),
+      h('label', { class: 'lb', for: 'f-count', text: '수리횟수' }),
+      h('input', { class: 'in', id: 'f-count', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 3, value: it.count ?? '', placeholder: '숫자', autocomplete: 'off' }),
+      h('div', { class: 'lb', text: '과실여부' }), choice(it, 'fault', FAULTS, 'c2'),
+      h('div', { class: 'lb', text: '수리상태 (꼭 선택)' }), choice(it, 'status', STATUSES, ''),
+      saveButton('수리 저장', 'pri', async msg => {
+        if (!it.status) { msg.append(h('p', { class: 'msg bad', text: '수리상태를 골라 주세요.' })); return false; }
+        if (!arr(it.partsUsed).length) { msg.append(h('p', { class: 'msg bad', text: '교체한 부품을 체크하거나 "' + OK_PART + '"을 눌러 주세요.' })); return false; }
+        const cnt = v('f-count').replace(/\D/g, '');
+        const body = { cause: v('f-cause'), partsUsed: arr(it.partsUsed), count: cnt === '' ? '' : Number(cnt), fault: it.fault || '', status: it.status,
+          repairer: S.ini, repairerUid: S.uid, savedAt: nowIso(), repairDate: it.repairDate || today() };
+        await S.db.doc('intake/' + it.id).update(body);
+        audit('수리 저장', it.id, it.status);
+        toast('수리 저장했어요 ✓'); closeDetail();
+      }),
+      h('p', { class: 'hint', text: '저장하면 수리자 ' + S.ini + '(으)로 기록돼요.' })));
+  } else if (mode === 'out') {
+    const ready = !!it.status;
+    main.append(historyCard(it, true), h('section', { class: 'card' }, h('h3', { text: '출고' }),
+      ready ? h('p', { class: 'hint', text: '위 입고·수리 내역을 확인하고 출고 완료를 누르세요. 출고 리스트에 자동으로 올라가요.' })
+            : h('p', { class: 'msg bad', text: '수리 기록이 없어 출고할 수 없어요. 먼저 수리 탭에서 수리상태를 저장해 주세요.' }),
+      ready ? saveButton('출고 완료', 'go', async () => {
+        await S.db.doc('intake/' + it.id).update({ shipDate: today(), shippedAt: nowIso(), shippedBy: S.ini, shippedUid: S.uid, listedAt: '' });
+        audit('출고', it.id, it.model);
+        toast('출고 완료했어요 ✓'); closeDetail();
+      }) : null));
+  } else {
+    main.append(historyCard(it, true));
+    if (it.shippedAt && !it.listedAt) main.append(h('section', { class: 'card' }, saveButton('출고 취소 (출고 대기로 되돌리기)', '', async () => {
+      await S.db.doc('intake/' + it.id).update({ shipDate: '', shippedAt: '', shippedBy: '', shippedUid: '', listedAt: null });
+      audit('출고 취소', it.id, it.model);
+      toast('출고를 취소했어요'); closeDetail();
+    }), h('p', { class: 'hint', text: '리스트로 저장하기 전까지만 취소할 수 있어요.' })));
+  }
+  // 특이사항 댓글
+  const ta = h('textarea', { class: 'in', id: 'cmt-text', rows: 2, placeholder: '예: 외관 흠집 있음, 고객 요청으로 박스 보관' });
+  main.append(h('section', { class: 'card' }, h('h3', { text: '특이사항 댓글' }), h('div', { id: 'cmt-list' }),
+    h('label', { class: 'lb', for: 'cmt-text', text: '댓글 쓰기 (' + S.ini + '로 남아요)' }), ta,
+    saveButton('댓글 남기기', '', async msg => {
+      const text = ta.value.trim();
+      if (!text) { msg.append(h('p', { class: 'msg bad', text: '내용을 적어 주세요.' })); return false; }
+      const ref = S.db.collection('intake/' + it.id + '/comments').doc();
+      await ref.set({ id: ref.id, ini: S.ini, uid: S.uid, text: text.slice(0, 1000), at: nowIso() });
+      updateCmtN(it.id);
+      audit('댓글', it.id, text.slice(0, 40));
+      ta.value = ''; toast('댓글을 남겼어요');
+      return false;
+    })));
+  renderComments();
+}
+
+// 댓글 수는 저장된 댓글을 다시 세어서 기록 (화면에 먼저 보이는 내 댓글 때문에 두 번 세지 않게)
+async function updateCmtN(id) {
+  try { const s = await S.db.collection('intake/' + id + '/comments').get(); await S.db.doc('intake/' + id).update({ cmtN: s.size }); } catch {}
+}
+function renderComments() {
+  const el = $('cmt-list');
+  if (!el || !S.detail) return;
+  clear(el);
+  if (!S.cmts.length) return el.append(h('p', { class: 'hint', text: '아직 댓글이 없어요.' }));
+  S.cmts.forEach(c => el.append(h('div', { class: 'cmt' },
+    h('span', { class: 'who2', text: c.ini || '?' }), h('time', { text: fmtTime(c.at) }),
+    c.uid === S.uid ? h('button', { type: 'button', text: '지우기', onclick: async () => {
+      try { await S.db.doc('intake/' + S.detail.it.id + '/comments/' + c.id).delete(); updateCmtN(S.detail.it.id); }
+      catch { toast('지우지 못했어요'); }
+    } }) : null,
+    h('p', { text: c.text }))));
+}
+
+// ───────── 현황 ─────────
 function renderStats(main) {
-  if (!S.loaded) return main.append(h('p', { class: 'center', text: '불러오는 중…' }));
-  const done = S.items.filter(it => it.status);
+  const done = S.repaired.filter(it => it.status);
   const by = new Map();
   done.forEach(it => { const r = it.repairer || '(미상)'; if (!by.has(r)) by.set(r, new Map()); const m = by.get(r); const k = it.model || '(모델 없음)'; m.set(k, (m.get(k) || 0) + 1); });
-  main.append(h('section', { class: 'card' }, h('h3', { text: S.date + ' 수리 현황' }), h('div', { class: 'total', text: '총 ' + done.length + '대' }),
-    h('p', { class: 'hint', text: '입고 ' + S.items.length + '건 중 수리상태가 저장된 건만 셉니다.' })));
+  main.append(h('section', { class: 'card' }, h('h3', { text: S.date + ' 현황' }),
+    h('div', { class: 'stat' }, h('span', { text: '이날 입고' }), h('b', { text: S.day.length + '건 (입고 처리 ' + S.day.filter(x => x.inAt).length + ')' })),
+    h('div', { class: 'stat' }, h('span', { text: '이날 수리' }), h('b', { text: done.length + '대' })),
+    h('div', { class: 'stat' }, h('span', { text: '이날 출고' }), h('b', { text: S.shipped.length + '대' })),
+    h('div', { class: 'stat' }, h('span', { text: '출고 대기 (전체)' }), h('b', { text: S.wait.length + '대' }))));
+  main.append(h('h2', { text: '수리자별 (이날 수리 저장분)' }));
   [...by].sort((a, b) => a[0].localeCompare(b[0])).forEach(([r, m]) => {
     const total = [...m.values()].reduce((a, b) => a + b, 0);
-    main.append(h('section', { class: 'card' },
-      h('h3', { text: '수리자 ' + r + ' · ' + total + '대' }),
+    main.append(h('section', { class: 'card' }, h('h3', { text: '수리자 ' + r + ' · ' + total + '대' }),
       [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('div', { class: 'stat' }, h('span', { text: k }), h('b', { text: n + '대' })))));
   });
-  if (!done.length) main.append(h('p', { class: 'center', text: '아직 저장된 수리 건이 없어요.' }));
+  if (!done.length) main.append(h('p', { class: 'center', text: '이날 저장된 수리 건이 없어요.' }));
 }
 
 // ───────── 관리자 ─────────
 async function fetchAll() {
-  const out = [];
-  let last = '';
+  const out = []; let last = '';
   for (;;) {
     const base = S.db.collection('intake');
-    const q = last ? base.where('id', '>', last).orderBy('id').limit(1000) : base.orderBy('id').limit(1000);
-    const s = await q.get();
+    const s = await (last ? base.where('id', '>', last).orderBy('id').limit(1000) : base.orderBy('id').limit(1000)).get();
     const rows = s.docs.map(d => d.data()).filter(Boolean);
     out.push(...rows);
     if (rows.length < 1000) break;
@@ -397,24 +621,68 @@ async function fetchAll() {
   }
   return out;
 }
-const qq = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+const qq = v => '"' + String(Array.isArray(v) ? v.join(SEP) : (v ?? '')).replace(/"/g, '""') + '"';
 const toCsv = rows => '﻿' + [COLS.map(c => qq(c[0])), ...rows.map(r => COLS.map(c => qq(r[c[1]])))].map(a => a.join(',')).join('\r\n');
 const stamp = () => { const d = new Date(); return ymd(d) + '_' + pad(d.getHours()) + pad(d.getMinutes()); };
+async function saveFile(filename, data) {
+  if (!S.dl) { toast('이 화면에서는 파일 저장을 쓸 수 없어요'); throw { code: 'unavailable' }; }
+  try { return await S.dl.save({ filename, data }); }
+  catch (err) { toast(err.code === 'declined' ? '저장을 취소했어요' : '파일을 저장하지 못했어요'); throw err; }
+}
 
 function renderAdmin(main) {
   main.append(h('div', { id: 'backup-alarm' }));
-  // 1. 입고리스트 올리기
+  // 입고리스트 올리기
   const impDate = h('input', { type: 'date', class: 'in', id: 'imp-date', value: S.date });
   const impFile = h('input', { type: 'file', class: 'in', id: 'imp-file', accept: '.xlsx,.xls,.csv' });
-  const impBox = h('div', { id: 'imp-box' });
+  const impBox = h('div');
   impFile.addEventListener('change', () => parseImport(impFile.files[0], impDate.value, impBox));
   impDate.addEventListener('change', () => { if (impFile.files[0]) parseImport(impFile.files[0], impDate.value, impBox); });
   main.append(h('h2', { text: '입고리스트 올리기' }), h('section', { class: 'card' },
-    h('p', { class: 'hint', text: '이름(성명) · 연락처(전화) · 모델 · 증상 칸을 자동으로 찾아요. 연락처는 가운데 4자리만 저장해요.' }),
+    h('p', { class: 'hint', text: '물류팀 엑셀의 이름(성명) · 연락처(전화) · 모델 · 증상 칸을 자동으로 찾아요. 연락처는 가운데 4자리만 저장해요.' }),
     h('label', { class: 'lb', for: 'imp-date', text: '입고 날짜' }), impDate,
     h('label', { class: 'lb', for: 'imp-file', text: '엑셀 파일 (.xlsx · .xls · .csv)' }), impFile, impBox));
 
-  // 2. 사용자 승인
+  // 모델별 부속품 · 부품
+  const mIn = h('input', { class: 'in', id: 'm-model', autocomplete: 'off', placeholder: '예: WM-T21A', list: 'm-models' });
+  const dl = h('datalist', { id: 'm-models' });
+  const acc = h('textarea', { class: 'in', id: 'm-acc', rows: 4, placeholder: '한 줄에 하나씩\n리모컨\n전원선' });
+  const parts = h('textarea', { class: 'in', id: 'm-parts', rows: 4, placeholder: '한 줄에 하나씩\n메인보드\n모터' });
+  const fill = () => { const m = modelOf(mIn.value); acc.value = m ? arr(m.accessories).join('\n') : ''; parts.value = m ? arr(m.parts).join('\n') : ''; };
+  mIn.addEventListener('change', fill);
+  const mMsg = h('div');
+  main.append(h('h2', { text: '모델별 부속품 · 부품' }), h('section', { class: 'card' },
+    h('p', { class: 'hint', text: '여기 등록한 항목이 입고·수리 화면에 체크박스로 나와요. 현장에서 바로 추가한 항목도 여기에 모여요.' }),
+    h('label', { class: 'lb', for: 'm-model', text: '모델명' }), mIn, dl,
+    h('label', { class: 'lb', for: 'm-acc', text: '입고 부속품' }), acc,
+    h('label', { class: 'lb', for: 'm-parts', text: '수리 부품' }), parts, mMsg,
+    h('button', { type: 'button', class: 'btn pri', text: '이 모델 목록 저장', onclick: async e => {
+      clear(mMsg);
+      const model = mIn.value.trim();
+      if (!model) return mMsg.append(h('p', { class: 'msg bad', text: '모델명을 적어 주세요.' }));
+      const lines = t => [...new Set(t.value.split('\n').map(x => x.trim()).filter(Boolean))];
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const id = await modelDocId(model);
+        const doc = { id, model, accessories: lines(acc), parts: lines(parts) };
+        await S.db.doc('models/' + id).set(doc);
+        audit('모델 목록 저장', model, doc.accessories.length + '/' + doc.parts.length);
+        mMsg.append(h('p', { class: 'msg good', text: model + ' 목록을 저장했어요.' }));
+      } catch (err) { mMsg.append(h('p', { class: 'msg bad', text: permMsg(err) })); }
+      b.disabled = false;
+    } }),
+    h('h3', { text: '등록된 모델', style: 'margin-top:18px' }), h('ul', { class: 'lst', id: 'model-list' })));
+  renderModelList();
+
+  // 출고 건 일괄 삭제
+  const days = h('input', { class: 'in', id: 'del-days', inputMode: 'numeric', pattern: '[0-9]*', value: '7', maxLength: 3 });
+  const delBox = h('div');
+  main.append(h('h2', { text: '출고 건 일괄 삭제' }), h('section', { class: 'card' },
+    h('p', { class: 'hint', text: '출고 리스트(엑셀)로 저장된 건 중, 출고 후 정한 날짜가 지난 건을 앱에서 지워요. 리스트로 저장 안 된 건은 지우지 않아요.' }),
+    h('label', { class: 'lb', for: 'del-days', text: '출고 후 며칠 지난 건' }), days,
+    h('button', { type: 'button', class: 'btn', text: '지울 건 찾기', onclick: () => findOld(Number(days.value) || 0, delBox) }), delBox));
+
+  // 사용자 승인
   const nm = h('input', { class: 'in', id: 'acc-name', autocomplete: 'off', placeholder: '예: 홍길동' });
   const codeBox = h('div');
   main.append(h('h2', { text: '사용자 승인' }), h('section', { class: 'card' },
@@ -437,10 +705,10 @@ function renderAdmin(main) {
       b.disabled = false;
     } }), codeBox,
     h('h3', { text: '승인 목록', style: 'margin-top:18px' }), h('ul', { class: 'lst', id: 'acc-list' })));
-  if (!S.unsubAccess) S.unsubAccess = S.db.collection('access').onSnapshot(s => { S.access = s.docs.map(d => d.data()).filter(Boolean); renderAccess(); }, () => {});
+  if (!S.unsub.access) S.unsub.access = S.db.collection('access').onSnapshot(s => { S.access = s.docs.map(d => d.data()).filter(Boolean); renderAccess(); }, () => {});
   renderAccess();
 
-  // 3. 내보내기
+  // 내보내기
   const exBox = h('div');
   main.append(h('h2', { text: '내보내기' }), h('section', { class: 'card' },
     h('p', { class: 'hint', text: '구글시트로 바로 보내기는 이 환경에서 할 수 없어요. 표를 복사해서 구글시트에 붙여넣거나, CSV 파일로 저장해서 가져오세요.' }),
@@ -448,46 +716,77 @@ function renderAdmin(main) {
       const b = e.currentTarget; b.disabled = true; clear(exBox).append(h('p', { class: 'count', text: '모으는 중…' }));
       try {
         const rows = await fetchAll();
-        const clean = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+        const clean = v => String(Array.isArray(v) ? v.join(SEP) : (v ?? '')).replace(/[\t\r\n]+/g, ' ');
         S.tsv = [COLS.map(c => c[0]), ...rows.map(r => COLS.map(c => clean(r[c[1]])))].map(a => a.join('\t')).join('\n');
         const ta = h('textarea', { class: 'in', readOnly: true, rows: 5, value: S.tsv, 'aria-label': '복사할 표' });
-        clear(exBox).append(h('p', { class: 'msg info', text: rows.length + '건을 만들었어요. 아래 버튼으로 복사한 뒤 구글시트 A1 칸에 붙여넣으세요.' }),
+        clear(exBox).append(h('p', { class: 'msg info', text: rows.length + '건을 만들었어요. 복사한 뒤 구글시트 A1 칸에 붙여넣으세요.' }),
           h('button', { type: 'button', class: 'btn pri', text: '복사하기', onclick: () => navigator.clipboard.writeText(S.tsv).then(() => { toast('복사했어요'); audit('내보내기(복사)', '', rows.length + '건'); }, () => { ta.select(); toast('글상자를 길게 눌러 전체 선택 후 복사해 주세요'); }) }), ta);
       } catch (err) { clear(exBox).append(h('p', { class: 'msg bad', text: '자료를 모으지 못했어요. (' + (err.code || '오류') + ')' })); }
       b.disabled = false;
     } }),
     h('button', { type: 'button', class: 'btn', text: 'CSV 파일로 저장', onclick: async e => {
       const b = e.currentTarget; b.disabled = true;
-      try {
-        const rows = await fetchAll();
-        await saveCsv('AS수리내역_' + stamp() + '.csv', toCsv(rows));
-        audit('내보내기(CSV)', '', rows.length + '건');
-      } catch (err) { if (err && err.code !== 'declined') toast('저장하지 못했어요'); }
+      try { const rows = await fetchAll(); await saveFile('AS수리내역_' + stamp() + '.csv', toCsv(rows)); audit('내보내기(CSV)', '', rows.length + '건'); }
+      catch {}
       b.disabled = false;
     } }), exBox));
 
-  // 4. 백업
+  // 백업 · 복구
   main.append(h('h2', { text: '백업' }), h('section', { class: 'card', id: 'backup-box' }));
   renderBackupBox();
-
-  // 5. 복구
   const rFile = h('input', { type: 'file', class: 'in', id: 'rest-file', accept: '.csv,text/csv' });
-  const rBox = h('div', { id: 'rest-box' });
+  const rBox = h('div');
   rFile.addEventListener('change', () => parseRestore(rFile.files[0], rBox));
   main.append(h('h2', { text: '복구' }), h('section', { class: 'card' },
-    h('p', { class: 'hint', text: '"지금 백업"으로 만든 CSV 파일을 올리세요. 확인 화면을 본 뒤 "복구 확정"을 눌러야 진행돼요.' }),
+    h('p', { class: 'hint', text: '"지금 백업"으로 만든 CSV 파일을 올리세요. 확인 화면을 본 뒤 "복구 확정"을 눌러야 진행돼요. 댓글은 백업에 들어가지 않아요.' }),
     h('label', { class: 'lb', for: 'rest-file', text: '백업 CSV 파일' }), rFile, rBox));
 
-  // 6. 활동 기록
+  // 활동 기록
   main.append(h('h2', { text: '활동 기록 (최근 40건)' }), h('section', { class: 'card' }, h('ul', { class: 'lst log', id: 'audit-list' })));
-  if (!S.unsubAudit) S.unsubAudit = S.db.collection('audit').orderBy('at', 'desc').limit(40).onSnapshot(s => { S.audit = s.docs.map(d => d.data()).filter(Boolean); renderAudit(); }, () => {});
+  if (!S.unsub.audit) S.unsub.audit = S.db.collection('audit').orderBy('at', 'desc').limit(40).onSnapshot(s => { S.audit = s.docs.map(d => d.data()).filter(Boolean); renderAudit(); }, () => {});
   renderAudit();
 }
 
-async function saveCsv(filename, text) {
-  if (!S.dl) { toast('이 화면에서는 파일 저장을 쓸 수 없어요'); throw { code: 'unavailable' }; }
-  try { return await S.dl.save({ filename, data: text }); }
-  catch (err) { toast(err.code === 'declined' ? '저장을 취소했어요' : '파일을 저장하지 못했어요'); throw err; }
+function renderModelList() {
+  const ul = $('model-list'), dl = $('m-models');
+  if (!ul) return;
+  const models = [...S.models.values()].sort((a, b) => String(a.model).localeCompare(String(b.model)));
+  if (dl) { clear(dl); [...new Set([...models.map(m => m.model), ...S.day.map(x => x.model)])].filter(Boolean).forEach(m => dl.append(h('option', { value: m }))); }
+  clear(ul);
+  if (!models.length) return ul.append(h('li', { text: '아직 등록된 모델이 없어요.' }));
+  models.forEach(m => ul.append(h('li', {},
+    h('div', {}, h('b', { text: m.model }), h('small', { text: '부속품 ' + arr(m.accessories).length + ' · 부품 ' + arr(m.parts).length + (arr(m.accessories).length ? ' — ' + arr(m.accessories).join(', ') : '') })),
+    h('button', { type: 'button', class: 'btn small', text: '고치기', onclick: () => { const i = $('m-model'); i.value = m.model; i.dispatchEvent(new Event('change')); i.scrollIntoView({ block: 'center' }); } }))));
+}
+
+async function findOld(days, box) {
+  clear(box).append(h('p', { class: 'count', text: '찾는 중…' }));
+  try {
+    const s = await S.db.collection('intake').where('listedAt', '>', '').get();
+    const cut = Date.now() - days * 86400000;
+    const old = s.docs.map(d => d.data()).filter(r => r && r.shippedAt && new Date(r.shippedAt).getTime() <= cut);
+    clear(box);
+    if (!old.length) return box.append(h('p', { class: 'msg info', text: '지울 건이 없어요.' }));
+    const noBackup = !S.backup || S.backup.date !== today();
+    const prog = h('p', { class: 'count' });
+    const go = h('button', { type: 'button', class: 'btn danger', text: old.length + '건 삭제 확정', onclick: async () => {
+      go.disabled = true; let n = 0;
+      try {
+        for (const r of old) {
+          const cs = await S.db.collection('intake/' + r.id + '/comments').get();
+          for (const c of cs.docs) await S.db.doc('intake/' + r.id + '/comments/' + c.id).delete();
+          await S.db.doc('intake/' + r.id).delete();
+          n++; prog.textContent = '삭제 중 ' + n + ' / ' + old.length;
+        }
+        audit('출고 건 일괄 삭제', '', n + '건 (출고 ' + days + '일 경과)');
+        clear(box).append(h('p', { class: 'msg good', text: n + '건을 지웠어요.' }));
+      } catch (err) { audit('일괄 삭제(중단)', '', n + '건'); prog.textContent = n + '건까지 지우고 멈췄어요. (' + (err.code || '오류') + ')'; }
+    } });
+    put(box, h('div', { class: 'ask' },
+      h('p', { text: '출고 리스트로 저장되고 출고 후 ' + days + '일이 지난 ' + old.length + '건을 지워요. 지우면 되돌릴 수 없어요.' }),
+      noBackup ? h('p', { class: 'msg warn', text: '오늘 백업이 아직 없어요. 먼저 "지금 백업"을 해 두면 안전해요.' }) : null,
+      go, prog));
+  } catch (err) { clear(box).append(h('p', { class: 'msg bad', text: '찾지 못했어요. (' + (err.code || '오류') + ')' })); }
 }
 
 function renderBackupBox() {
@@ -503,7 +802,7 @@ function renderBackupBox() {
       const btn = e.currentTarget; btn.disabled = true; btn.textContent = '백업 파일 만드는 중…';
       try {
         const rows = await fetchAll();
-        const r = await saveCsv('AS백업_' + stamp() + '.csv', toCsv(rows));
+        const r = await saveFile('AS백업_' + stamp() + '.csv', toCsv(rows));
         if (r && r.status === 'saved') {
           await S.db.doc('meta/backup').set({ date: today(), at: nowIso(), count: rows.length });
           audit('백업', '', rows.length + '건');
@@ -553,6 +852,8 @@ async function readSheetRows(file) {
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
 }
 
+const blankFields = () => ({ serial: '', mfg: '', partsIn: [], inBy: '', inUid: '', inAt: '', cause: '', partsUsed: [], count: '', fault: '', status: '', repairer: '', repairerUid: '', savedAt: '', repairDate: '', shipDate: '', shippedAt: '', shippedBy: '', shippedUid: '', cmtN: 0 });
+
 async function parseImport(file, date, box) {
   clear(box);
   if (!file) return;
@@ -575,9 +876,11 @@ async function parseImport(file, date, box) {
     const fresh = [];
     for (const x of parsed) { const k = [x.name, x.phone4, x.model].join('|'); if (keys.has(k)) continue; keys.add(k); fresh.push(x); }
     const missing = Object.entries(map).filter(([, v]) => v < 0).map(([k]) => ({ name: '이름', phone: '연락처', model: '모델', symptom: '증상' }[k]));
-    clear(box).append(
+    const noList = [...new Set(fresh.map(x => x.model).filter(m => m && !modelOf(m)))];
+    put(clear(box),
       h('p', { class: 'msg info', text: file.name + ': ' + parsed.length + '건 중 중복 ' + (parsed.length - fresh.length) + '건을 빼고 ' + fresh.length + '건을 ' + date + ' 입고로 저장해요.' }),
       missing.length ? h('p', { class: 'msg bad', text: '못 찾은 칸: ' + missing.join(', ') + ' (빈 칸으로 저장돼요)' }) : null,
+      noList.length ? h('p', { class: 'msg warn', text: '부속품·부품 목록이 없는 모델: ' + noList.join(', ') + ' — 아래 "모델별 부속품 · 부품"에서 등록하거나 현장에서 추가하세요.' }) : null,
       fresh.slice(0, 3).map(x => h('p', { class: 'hint', text: '예) ' + x.name + ' · ' + x.phone4 + ' · ' + x.model + ' · ' + x.symptom })));
     if (!fresh.length) return;
     const prog = h('p', { class: 'count' });
@@ -588,7 +891,7 @@ async function parseImport(file, date, box) {
       try {
         for (const x of fresh) {
           const id = date + '-' + batch + '-' + pad(n + 1, 3);
-          await S.db.doc('intake/' + id).set({ id, date, name: x.name, phone4: x.phone4, model: x.model, symptom: x.symptom, serial: '', mfg: '', partsIn: '', cause: '', partsUsed: '', count: '', fault: '', status: '', repairer: '', repairerUid: '', savedAt: '' });
+          await S.db.doc('intake/' + id).set({ id, date, name: x.name, phone4: x.phone4, model: x.model, symptom: x.symptom, ...blankFields() });
           n++; prog.textContent = '저장 중 ' + n + ' / ' + fresh.length;
         }
         audit('불러오기', '', date + ' ' + n + '건 (' + file.name + ')');
@@ -615,13 +918,16 @@ async function parseRestore(file, box) {
     if (!rows.length || !('접수번호' in rows[0])) throw new Error('접수번호 열이 없어요. "지금 백업"으로 만든 CSV인지 확인해 주세요.');
     const okId = s => /^[A-Za-z0-9_\-.~:@+]+$/.test(s) && s !== '.' && s !== '..';
     const recs = rows.map(r => {
-      const o = {}; COLS.forEach(([lab, key]) => { o[key] = String(r[lab] ?? '').trim(); });
-      o.phone4 = o.phone4 ? phone4(o.phone4) : ''; o.count = o.count === '' ? '' : Number(o.count.replace(/\D/g, '')) || 0;
+      const o = blankFields();
+      COLS.forEach(([lab, key]) => { if (lab in r) o[key] = String(r[lab] ?? '').trim(); });
+      o.phone4 = o.phone4 ? phone4(o.phone4) : '';
+      o.count = o.count === '' ? '' : Number(String(o.count).replace(/\D/g, '')) || 0;
+      o.partsIn = arr(o.partsIn); o.partsUsed = arr(o.partsUsed);
+      if (o.shippedAt && !o.listedAt) o.listedAt = ''; if (!o.shippedAt) { delete o.listedAt; o.shipDate = ''; }
       return o;
     }).filter(o => okId(o.id));
     const all = await fetchAll();
-    const have = new Map(all.map(d => [d.id, d]));
-    S.rest = { recs, have, mode: 'safe', file: file.name };
+    S.rest = { recs, have: new Map(all.map(d => [d.id, d])), mode: 'safe', file: file.name };
     drawRestore(box, rows.length);
   } catch (err) { clear(box).append(h('p', { class: 'msg bad', text: err.message || '파일을 읽지 못했어요.' })); }
 }
@@ -632,23 +938,19 @@ function drawRestore(box, totalRows) {
   const prog = h('p', { class: 'count' }), bar = h('i', { style: 'width:0%' });
   const modeBtn = (k, l) => h('button', { type: 'button', class: 'choice', 'aria-pressed': String(R.mode === k), text: l, onclick: () => { R.mode = k; drawRestore(box, totalRows); } });
   const go = h('button', { type: 'button', class: 'btn pri', text: '복구 확정 (' + todo.length + '건)', disabled: !todo.length, onclick: async () => {
-    go.disabled = true;
-    let n = 0;
+    go.disabled = true; let n = 0;
     try {
       for (const o of todo) {
         const old = R.have.get(o.id) || {};
-        await S.db.doc('intake/' + o.id).set({ ...o, repairerUid: old.repairerUid || '', savedAt: old.savedAt || '' });
+        await S.db.doc('intake/' + o.id).set({ ...o, repairerUid: old.repairerUid || '', inUid: old.inUid || '', shippedUid: old.shippedUid || '', cmtN: old.cmtN || 0 });
         n++; prog.textContent = '복구 중 ' + n + ' / ' + todo.length; bar.style.width = (n / todo.length * 100) + '%';
       }
       audit('복구', '', n + '건 (' + (R.mode === 'safe' ? '없는 건만' : '전부 덮어쓰기') + ', ' + R.file + ')');
       clear(box).append(h('p', { class: 'msg good', text: n + '건을 복구했어요.' }));
       S.rest = null;
-    } catch (err) {
-      audit('복구(중단)', '', n + '건');
-      prog.textContent = n + '건까지 복구하고 멈췄어요. (' + (err.code || '오류') + ')';
-    }
+    } catch (err) { audit('복구(중단)', '', n + '건'); prog.textContent = n + '건까지 복구하고 멈췄어요. (' + (err.code || '오류') + ')'; }
   } });
-  clear(box).append(
+  put(clear(box),
     h('p', { class: 'msg info', text: '파일 ' + totalRows + '건 중 ' + todo.length + '건을 복구해요.' + (R.recs.length < totalRows ? ' (접수번호가 잘못된 ' + (totalRows - R.recs.length) + '건 제외)' : '') }),
     h('div', { class: 'choices c2' }, modeBtn('safe', '없는 건만 복구 (안전)'), modeBtn('all', '전부 덮어쓰기')),
     R.mode === 'all' ? h('p', { class: 'msg bad', text: '이미 있는 ' + R.recs.filter(o => R.have.has(o.id)).length + '건도 파일 내용으로 바뀌어요.' }) : null,
