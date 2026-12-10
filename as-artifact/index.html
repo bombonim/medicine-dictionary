@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AS 수리내역</title>
+<meta name="claude:search" content="가전 AS팀이 입고된 제품의 수리내역을 기록하는 모바일 업무 앱입니다. 날짜를 고르고 전화번호 가운데 4자리로 입고 건을 찾아 시리얼, 생산년월, 고장원인, 수리상태를 입력하고 수리자별 현황을 봅니다. 큰 글씨와 큰 버튼의 한 열 화면이며, 관리자는 엑셀 입고리스트 올리기, 접속 코드 발급, CSV 백업과 복구를 합니다. 서비스센터 수리 접수 대장이나 작업지시서와 비슷합니다.">
+<style>
+/* VOICE: 차분한 업무 도구, 고령 사용자도 읽기 쉬운 큰 글씨
+   IDEA: 서비스센터의 수리 접수 대장 한 장
+   PICTURE: 조회 화면 자체 — 4자리 검색칸과 큰 접수 카드
+   COLOUR and TYPE: 흰 종이 + 진한 잉크 + 코발트 강조, 상태색 3가지 / 시스템 한글 글꼴 18px 이상
+   LAYOUT: 640px 이하 한 열, 위에 날짜·수리자·탭 고정 */
+:root{color-scheme:light dark;
+  --bg:light-dark(#eef1f6,#0f141c);--card:light-dark(#ffffff,#18202b);--ink:light-dark(#111827,#eef2f8);
+  --ink2:light-dark(#4b5563,#a9b4c4);--line:light-dark(#d5dbe5,#2c3747);--accent:light-dark(#1d4ed8,#7aa2ff);
+  --accent-ink:light-dark(#ffffff,#0b1220);--soft:light-dark(#e3ebff,#1c2a48);
+  --good:light-dark(#15803d,#5fd08b);--good-soft:light-dark(#dcfce7,#163525);
+  --warn:light-dark(#b45309,#f2b357);--warn-soft:light-dark(#fef3c7,#3a2c12);
+  --bad:light-dark(#b91c1c,#ff8a80);--bad-soft:light-dark(#fee2e2,#3d1d1d);
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
+  --safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(14px,var(--safe-r)) calc(40px + var(--safe-b)) max(14px,var(--safe-l))}
+header.top{position:sticky;top:0;z-index:10;background:var(--accent);color:var(--accent-ink);padding:calc(8px + var(--safe-t)) max(14px,var(--safe-r)) 0 max(14px,var(--safe-l))}
+.top-in{max-width:640px;margin:0 auto}
+.row1{display:flex;align-items:center;gap:10px;min-height:44px}
+.row1 h1{margin:0;font-size:22px;flex:1}
+.who{font-weight:800;font-size:18px;background:rgba(255,255,255,.18);padding:4px 12px;border-radius:999px;white-space:nowrap}
+.row2{display:flex;gap:8px;align-items:center;padding:6px 0 10px}
+.row2 input{flex:1;min-height:52px;border-radius:12px;border:0;padding:0 12px;font-size:19px;font-weight:700;background:var(--card);color:var(--ink)}
+.row2 button{min-height:52px;padding:0 16px;border-radius:12px;border:2px solid rgba(255,255,255,.6);background:transparent;color:var(--accent-ink);font-weight:800}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;min-height:52px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--accent-ink);font-weight:800;font-size:18px;opacity:.85}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--accent);opacity:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+h2{font-size:21px;margin:18px 0 6px}h3{font-size:19px;margin:0 0 8px}
+.hint{color:var(--ink2);font-size:16px;margin:4px 0 8px}
+label.lb{display:block;font-weight:800;margin:14px 0 6px}
+.in{display:block;width:100%;min-height:56px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-size:19px}
+.in:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+textarea.in{min-height:88px;resize:vertical}
+.big4{font-size:34px;font-weight:800;letter-spacing:.3em;text-align:center;min-height:72px}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;margin-top:10px;padding:8px 16px;border-radius:14px;border:2px solid var(--line);background:var(--card);font-weight:800;font-size:19px;cursor:pointer;text-align:center}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{display:inline-flex;width:auto;min-height:52px;margin:0;font-size:17px}
+.btn:disabled{opacity:.5}
+.btn:focus-visible,.choice:focus-visible,.item:focus-visible,.tabs button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.choices{display:grid;gap:8px}.choices.c2{grid-template-columns:1fr 1fr}
+.choice{min-height:60px;border-radius:14px;border:2px solid var(--line);background:var(--card);font-weight:800;font-size:18px;padding:6px 8px;cursor:pointer}
+.choice[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.item{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-left:8px solid var(--accent);border-radius:16px;padding:14px 16px;margin:10px 0;cursor:pointer}
+.item.done{border-left-color:var(--good)}.item.x{border-left-color:var(--bad)}.item.swap{border-left-color:var(--warn)}
+.item .nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.item .nm b{font-size:26px}.item .nm span{font-size:24px;font-weight:800;letter-spacing:.08em}
+.item .md{font-size:20px;font-weight:800;color:var(--accent);margin-top:2px}
+.badge{display:inline-block;margin-top:8px;padding:3px 12px;border-radius:999px;font-size:16px;font-weight:800;background:var(--soft);color:var(--accent)}
+.badge.done{background:var(--good-soft);color:var(--good)}.badge.x{background:var(--bad-soft);color:var(--bad)}.badge.swap{background:var(--warn-soft);color:var(--warn)}
+.badge.none{background:var(--bg);color:var(--ink2)}
+.ro{display:grid;grid-template-columns:5.5em 1fr;gap:6px 12px;margin:0}
+.ro dt{color:var(--ink2);font-weight:700}.ro dd{margin:0;font-weight:700}
+.ro .em{font-size:22px;font-weight:800;color:var(--accent)}
+.count{color:var(--ink2);font-weight:700;margin:12px 2px 0}
+.msg{padding:12px 14px;border-radius:12px;margin:10px 0;font-weight:700}
+.msg.bad{background:var(--bad-soft);color:var(--bad);border:2px solid var(--bad)}
+.msg.good{background:var(--good-soft);color:var(--good)}
+.msg.info{background:var(--soft);color:var(--ink)}
+.alarm{background:var(--bad);color:#fff;border-radius:14px;padding:14px 16px;font-weight:800;margin:12px 0}
+.stat{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:19px}
+.stat:first-of-type{border-top:0}.stat b{white-space:nowrap}
+.total{font-size:30px;font-weight:800;color:var(--accent)}
+.lst{list-style:none;margin:0;padding:0}
+.lst li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.lst li:first-child{border-top:0}.lst small{display:block;color:var(--ink2);font-size:15px}
+.log li{display:block;font-size:16px}.log time{color:var(--ink2);margin-right:8px;white-space:nowrap}
+.code{font-size:40px;font-weight:800;letter-spacing:.15em;text-align:center;padding:10px;background:var(--soft);border-radius:12px;margin:10px 0}
+.bar{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--accent)}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:14px 20px;border-radius:14px;font-weight:800;z-index:30;max-width:calc(100% - 28px);text-align:center}
+.center{text-align:center;padding:40px 10px}
+.back{display:inline-flex;align-items:center;min-height:52px;padding:0 16px;margin-top:12px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:800;cursor:pointer}
+@media (prefers-reduced-motion:no-preference){.item:active,.btn:active,.choice:active{transform:scale(.985)}}
+</style>
+</head>
+<body>
+<div id="app"><div class="wrap"><p class="center" id="boot-msg">불러오는 중…</p></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" async></script>
+<script>
+{
+const STATUSES = ['수리완료', '교체(본체출고)', '수리불가'];
+const FAULTS = ['고객과실(유)', '내부과실(무)'];
+const COLS = [['접수번호','id'],['날짜','date'],['이름','name'],['연락처(중간)','phone4'],['모델','model'],['증상','symptom'],['시리얼','serial'],['생산년월','mfg'],['입고부속품','partsIn'],['고장원인','cause'],['수리부품','partsUsed'],['수리횟수','count'],['과실','fault'],['수리상태','status'],['수리자','repairer']];
+const S = { db:null, user:null, dl:null, uid:null, owner:false, ini:'', ch:'', date:'', tab:'search', q:'', items:[], loaded:false, stale:false, err:'', unsub:null, detail:null, access:[], unsubAccess:null, audit:[], unsubAudit:null, backup:null, unsubBackup:null, imp:null, rest:null, tsv:'' };
+
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => ymd(new Date());
+const nowIso = () => new Date().toISOString();
+const fmtTime = iso => { if (!iso) return ''; const d = new Date(iso); return ymd(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+S.date = today();
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k.startsWith('aria-') || k.startsWith('data-') || k === 'role') el.setAttribute(k, v);
+    else if (k === 'for') el.htmlFor = v;
+    else el[k] = v;
+  }
+  for (const c of kids.flat(9)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+const $ = id => document.getElementById(id);
+const clear = el => { while (el.firstChild) el.firstChild.remove(); return el; };
+
+let toastT;
+function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2800); }
+
+async function sha(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function newCode() {
+  let s = '';
+  while (s.length < 8) {
+    const a = new Uint8Array(16); crypto.getRandomValues(a);
+    for (const b of a) if (b < 250 && s.length < 8) s += String(b % 10);
+  }
+  return s;
+}
+// 숫자만 뽑아 가운데 4자리만. 전체 번호는 어디에도 남기지 않음
+function phone4(raw) {
+  let d = String(raw ?? '').replace(/\D/g, '');
+  if (d.length > 4) {
+    if (d.startsWith('01') && d.length >= 10) d = d.length === 10 ? d.slice(3, 6) : d.slice(3, 7);
+    else if (d.startsWith('01') && d.length >= 7) d = d.slice(3, 7);
+    else d = d.slice(-4);
+  }
+  return d ? d.padStart(4, '0') : '';
+}
+const statusCls = s => s === '수리완료' ? 'done' : s === '수리불가' ? 'x' : s ? 'swap' : '';
+const profRef = () => S.db.collection('data/users/' + S.uid).doc('profile');
+const saveProfile = () => profRef().set({ ini: S.ini, ch: S.ch });
+
+function audit(action, item = '', extra = '') {
+  if (!S.db) return;
+  S.db.collection('audit').add({ uid: S.uid || '', ini: S.ini || '', action, item: String(item), extra: String(extra), at: nowIso() }).catch(() => {});
+}
+
+function screen(...kids) { const app = clear($('app')); app.append(h('div', { class: 'wrap' }, kids)); }
+
+// ───────── 시작 ─────────
+async function boot() {
+  for (let i = 0; i < 50 && !window.claude; i++) await new Promise(r => setTimeout(r, 100));
+  if (!window.claude) return screen(h('p', { class: 'center', text: 'claude.ai에서 이 페이지를 열어 주세요.' }));
+  const slow = setTimeout(() => { const m = $('boot-msg'); if (m) m.textContent = '연결이 늦어요. 잠시만 기다려 주세요…'; }, 10000);
+  const [db, user, dl] = await Promise.all([claude.use('db'), claude.use('user'), claude.use('downloads')]);
+  clearTimeout(slow);
+  S.db = db; S.user = user; S.dl = dl;
+  if (!db || !user) return screen(h('p', { class: 'center', text: '데이터에 연결할 수 없어요. claude.ai에 로그인했는지 확인해 주세요.' }));
+  S.uid = await user.id();
+  S.owner = (await user.isOwner()) ?? false;
+  if (!S.uid) return screen(h('p', { class: 'center', text: '사용자 정보를 확인할 수 없어요. 다시 로그인해 주세요.' }));
+  let p = {};
+  try { const snap = await profRef().get(); if (snap.exists) p = { ...snap.data() }; } catch {}
+  S.ini = p.ini || ''; S.ch = p.ch || '';
+  if (!S.owner) {
+    let ok = false;
+    if (S.ch) {
+      try { const a = await S.db.doc('access/' + S.ch).get(); const d = a.exists ? a.data() : null; ok = !!d && d.active === true && d.usedBy === S.uid; } catch {}
+    }
+    if (!ok) return showGate(S.ch ? '접속 코드가 차단되었거나 더 이상 쓸 수 없어요. 관리자에게 새 코드를 받아 주세요.' : '');
+  }
+  afterGate();
+}
+
+function showGate(note) {
+  const name = h('input', { class: 'in', id: 'g-name', autocomplete: 'off', placeholder: '예: 홍길동' });
+  const code = h('input', { class: 'in big4', id: 'g-code', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 8, autocomplete: 'off', placeholder: '00000000' });
+  const msg = h('div');
+  const btn = h('button', { class: 'btn pri', type: 'submit', text: '입장하기' });
+  const form = h('form', { class: 'card', onsubmit: async e => {
+    e.preventDefault();
+    clear(msg);
+    const nm = name.value.replace(/\s+/g, ''), cd = code.value.replace(/\D/g, '');
+    if (!nm || cd.length !== 8) return msg.append(h('p', { class: 'msg bad', text: '이름과 8자리 숫자 코드를 모두 입력해 주세요.' }));
+    btn.disabled = true; btn.textContent = '확인 중…';
+    try {
+      const hash = await sha('as1|' + cd);
+      const ref = S.db.doc('access/' + hash);
+      try { const l = await ref.acquire({ holder: S.uid, ttlMs: 10000 }); if (!l.acquired) throw new Error('busy'); } catch (err) { if (err.message === 'busy') throw err; }
+      const snap = await ref.get();
+      const a = snap.exists ? snap.data() : null;
+      if (!a || String(a.name || '').replace(/\s+/g, '') !== nm) throw new Error('이름 또는 코드가 맞지 않아요.');
+      if (a.active !== true) throw new Error('차단된 코드예요. 관리자에게 문의해 주세요.');
+      if (a.usedBy && a.usedBy !== S.uid) throw new Error('이미 다른 사람이 사용한 코드예요.');
+      await ref.update({ usedBy: S.uid, usedAt: nowIso() });
+      S.ch = hash;
+      await saveProfile();
+      audit('입장(코드 등록)', '', a.name);
+      afterGate();
+    } catch (err) {
+      msg.append(h('p', { class: 'msg bad', text: err.message === 'busy' ? '잠시 후 다시 눌러 주세요.' : (err.message && !err.code ? err.message : '확인하지 못했어요. 이 앱의 사용 권한(참여자 이상)이 있는지 관리자에게 확인해 주세요.') }));
+      btn.disabled = false; btn.textContent = '입장하기';
+    }
+  } },
+    h('h3', { text: '접속 코드 입력' }),
+    h('p', { class: 'hint', text: '관리자에게 받은 이름과 8자리 코드를 입력하세요. 한 번 입장하면 다음부터는 자동으로 열려요.' }),
+    note ? h('p', { class: 'msg bad', text: note }) : null,
+    h('label', { class: 'lb', for: 'g-name', text: '이름' }), name,
+    h('label', { class: 'lb', for: 'g-code', text: '접속 코드 (숫자 8자리)' }), code,
+    msg, btn);
+  screen(h('h2', { text: 'AS 수리내역' }), form);
+}
+
+function afterGate() { if (!S.ini) return showIni(); enterApp(); }
+
+function showIni() {
+  const inp = h('input', { class: 'in big4', id: 'ini', maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', placeholder: 'AB' });
+  const msg = h('div');
+  screen(h('h2', { text: '수리자 등록' }), h('form', { class: 'card', onsubmit: async e => {
+    e.preventDefault();
+    const v = inp.value.trim().toUpperCase();
+    if (!v) return clear(msg).append(h('p', { class: 'msg bad', text: '이니셜을 입력해 주세요.' }));
+    S.ini = v;
+    try { await saveProfile(); } catch { clear(msg).append(h('p', { class: 'msg bad', text: '저장하지 못했어요. 이 앱의 사용 권한(참여자 이상)을 관리자에게 확인해 주세요.' })); return; }
+    audit('수리자 등록', '', v);
+    enterApp();
+  } },
+    h('p', { class: 'hint', text: '처음 한 번만 해요. 저장할 때 이 이니셜이 수리자로 기록돼요. 이 정보는 본인만 볼 수 있어요.' }),
+    h('label', { class: 'lb', for: 'ini', text: '내 이니셜 (예: KJS)' }), inp, msg,
+    h('button', { class: 'btn pri', type: 'submit', text: '등록하기' })));
+}
+
+// ───────── 앱 본체 ─────────
+function enterApp() {
+  audit('입장');
+  const app = clear($('app'));
+  const dateIn = h('input', { type: 'date', id: 'date', value: S.date, 'aria-label': '날짜', onchange: e => { if (!e.target.value) return; S.date = e.target.value; S.detail = null; subscribeDate(); renderMain(); } });
+  const tabs = [['search', '입고 조회'], ['stats', '수리 현황']].concat(S.owner ? [['admin', '관리자']] : []);
+  app.append(
+    h('header', { class: 'top' }, h('div', { class: 'top-in' },
+      h('div', { class: 'row1' }, h('h1', { text: 'AS 수리내역' }), h('span', { class: 'who', text: '수리자 ' + S.ini })),
+      h('div', { class: 'row2' }, dateIn, h('button', { type: 'button', text: '오늘', onclick: () => { dateIn.value = today(); dateIn.dispatchEvent(new Event('change')); } })),
+      h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k), text: l, onclick: () => { S.tab = k; S.detail = null; renderMain(); } }))))),
+    h('main', { class: 'wrap', id: 'main' }));
+  subscribeDate();
+  if (S.owner) {
+    S.unsubBackup = S.db.doc('meta/backup').onSnapshot(s => { S.backup = s.exists ? s.data() : null; if (S.tab === 'admin' && !S.detail) renderBackupBox(); }, () => {});
+  }
+  renderMain();
+}
+
+function subscribeDate() {
+  if (S.unsub) S.unsub();
+  S.items = []; S.loaded = false; S.stale = false; S.err = '';
+  const t = setTimeout(() => { S.stale = true; refreshView(); }, 10000);
+  S.unsub = S.db.collection('intake').where('date', '==', S.date).onSnapshot(snap => {
+    if (!snap.metadata.fromCache) { clearTimeout(t); S.stale = false; }
+    S.loaded = true;
+    S.items = snap.docs.map(d => d.data()).filter(Boolean).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    refreshView();
+  }, err => { clearTimeout(t); S.loaded = true; S.err = err.code || 'error'; refreshView(); });
+}
+// 입력칸이 포커스를 잃지 않게 결과 영역만 다시 그림
+function refreshView() {
+  if (S.detail) return;
+  if (S.tab === 'search') renderResults();
+  else if (S.tab === 'stats') renderMain();
+}
+
+function renderMain() {
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
+  const main = clear($('main'));
+  window.scrollTo(0, 0);
+  if (S.detail) return renderDetail(main);
+  if (S.tab === 'stats') return renderStats(main);
+  if (S.tab === 'admin' && S.owner) return renderAdmin(main);
+  renderSearch(main);
+}
+
+// ───────── 입고 조회 ─────────
+function renderSearch(main) {
+  const q = h('input', { class: 'in big4', id: 'q', type: 'text', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 4, autocomplete: 'off', placeholder: '1234', value: S.q,
+    oninput: e => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; S.q = v; renderResults(); } });
+  main.append(
+    h('label', { class: 'lb', for: 'q', text: '전화번호 가운데 4자리' }), q,
+    h('div', { id: 'results' }));
+  renderResults();
+}
+
+function itemCard(it) {
+  const cls = statusCls(it.status);
+  return h('button', { type: 'button', class: 'item ' + cls, onclick: () => { S.detail = { ...it }; renderMain(); } },
+    h('div', { class: 'nm' }, h('b', { text: it.name || '이름 없음' }), h('span', { text: it.phone4 || '----' })),
+    h('div', { class: 'md', text: it.model || '모델 없음' }),
+    h('span', { class: 'badge ' + (cls || 'none'), text: it.status ? it.status + (it.repairer ? ' · ' + it.repairer : '') : '처리 전' }));
+}
+
+function renderResults() {
+  const el = $('results');
+  if (!el) return;
+  clear(el);
+  if (S.err) return el.append(h('p', { class: 'msg bad', text: '목록을 불러오지 못했어요. 이 앱을 볼 권한이 있는지 관리자에게 확인해 주세요.' }));
+  if (!S.loaded) return el.append(h('p', { class: 'count', text: S.stale ? '연결이 늦어요. 잠시만 기다려 주세요…' : '불러오는 중…' }));
+  const list = S.q ? S.items.filter(it => String(it.phone4 || '').includes(S.q)) : S.items;
+  if (S.stale) el.append(h('p', { class: 'msg info', text: '최신 내용이 아닐 수 있어요.' }));
+  el.append(h('p', { class: 'count', text: S.date + ' 입고 ' + (S.q ? '· "' + S.q + '" ' : '') + list.length + '건' }));
+  if (!list.length) return el.append(h('p', { class: 'center', text: S.items.length ? '맞는 건이 없어요. 번호를 다시 확인해 주세요.' : '이 날짜에 입고된 건이 없어요.' }));
+  list.forEach(it => el.append(itemCard(it)));
+}
+
+// ───────── 상세 / 수리내역서 ─────────
+function renderDetail(main) {
+  const it = S.detail;
+  const field = (id, label, props = {}) => [h('label', { class: 'lb', for: id, text: label }), h(props.multi ? 'textarea' : 'input', { class: 'in', id, value: it[props.key] ?? '', autocomplete: 'off', ...props.attrs })];
+  const choice = (key, opts, cls) => h('div', { class: 'choices ' + cls, role: 'group' }, opts.map(o => h('button', { type: 'button', class: 'choice', 'aria-pressed': String(it[key] === o), text: o,
+    onclick: e => { it[key] = it[key] === o ? '' : o; e.currentTarget.parentNode.querySelectorAll('.choice').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === it[key]))); } })));
+  const msg = h('div');
+  const save = h('button', { type: 'button', class: 'btn pri', text: '저장하기', onclick: async () => {
+    clear(msg);
+    if (!it.status) { msg.append(h('p', { class: 'msg bad', text: '수리상태를 골라 주세요.' })); return; }
+    const v = id => $(id).value.trim();
+    const cnt = v('f-count').replace(/\D/g, '');
+    const body = { serial: v('f-serial').toUpperCase(), mfg: v('f-mfg'), partsIn: v('f-partsIn'), cause: v('f-cause'), partsUsed: v('f-partsUsed'),
+      count: cnt === '' ? '' : Number(cnt), fault: it.fault || '', status: it.status, repairer: S.ini, repairerUid: S.uid, savedAt: nowIso() };
+    save.disabled = true; save.textContent = '저장 중…';
+    try {
+      await S.db.doc('intake/' + it.id).update(body);
+      audit('저장', it.id, it.status);
+      S.detail = null;
+      toast('저장했어요 ✓');
+      renderMain();
+    } catch (err) {
+      msg.append(h('p', { class: 'msg bad', text: '저장하지 못했어요. 이 앱에 쓰기 권한(참여자 이상)이 있는지 관리자에게 확인해 주세요. (' + (err.code || '오류') + ')' }));
+      save.disabled = false; save.textContent = '저장하기';
+    }
+  } });
+  main.append(
+    h('button', { type: 'button', class: 'back', text: '← 목록으로', onclick: () => { S.detail = null; renderMain(); } }),
+    h('section', { class: 'card' }, h('h3', { text: '접수 정보' }),
+      h('dl', { class: 'ro' },
+        h('dt', { text: '이름' }), h('dd', { class: 'em', text: it.name || '-' }),
+        h('dt', { text: '연락처' }), h('dd', { text: '●●●-' + (it.phone4 || '----') + '-●●●●' }),
+        h('dt', { text: '모델' }), h('dd', { class: 'em', text: it.model || '-' }),
+        h('dt', { text: '증상' }), h('dd', { text: it.symptom || '-' }),
+        h('dt', { text: '접수번호' }), h('dd', { text: it.id }),
+        it.repairer ? [h('dt', { text: '마지막 저장' }), h('dd', { text: it.repairer + ' · ' + fmtTime(it.savedAt) })] : null)),
+    h('section', { class: 'card' }, h('h3', { text: '수리 내역' }),
+      field('f-serial', '시리얼번호 (4자리)', { key: 'serial', attrs: { maxLength: 4, autocapitalize: 'characters', spellcheck: false, placeholder: '예: 7A31' } }),
+      field('f-mfg', '제품 생산년월', { key: 'mfg', attrs: { type: 'month' } }),
+      field('f-partsIn', '입고된 부속품', { key: 'partsIn', attrs: { placeholder: '예: 리모컨, 전원선' } }),
+      field('f-cause', '고장원인', { key: 'cause', multi: true, attrs: { rows: 3 } }),
+      field('f-partsUsed', '교체/수리 부품', { key: 'partsUsed', multi: true, attrs: { rows: 2 } }),
+      field('f-count', '수리횟수', { key: 'count', attrs: { inputMode: 'numeric', pattern: '[0-9]*', maxLength: 3, placeholder: '숫자' } }),
+      h('div', { class: 'lb', text: '과실여부' }), choice('fault', FAULTS, 'c2'),
+      h('div', { class: 'lb', text: '수리상태 (꼭 선택)' }), choice('status', STATUSES, ''),
+      msg, save,
+      h('p', { class: 'hint', text: '저장하면 수리자 ' + S.ini + '(으)로 기록돼요.' })));
+}
+
+// ───────── 수리 현황 ─────────
+function renderStats(main) {
+  if (!S.loaded) return main.append(h('p', { class: 'center', text: '불러오는 중…' }));
+  const done = S.items.filter(it => it.status);
+  const by = new Map();
+  done.forEach(it => { const r = it.repairer || '(미상)'; if (!by.has(r)) by.set(r, new Map()); const m = by.get(r); const k = it.model || '(모델 없음)'; m.set(k, (m.get(k) || 0) + 1); });
+  main.append(h('section', { class: 'card' }, h('h3', { text: S.date + ' 수리 현황' }), h('div', { class: 'total', text: '총 ' + done.length + '대' }),
+    h('p', { class: 'hint', text: '입고 ' + S.items.length + '건 중 수리상태가 저장된 건만 셉니다.' })));
+  [...by].sort((a, b) => a[0].localeCompare(b[0])).forEach(([r, m]) => {
+    const total = [...m.values()].reduce((a, b) => a + b, 0);
+    main.append(h('section', { class: 'card' },
+      h('h3', { text: '수리자 ' + r + ' · ' + total + '대' }),
+      [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('div', { class: 'stat' }, h('span', { text: k }), h('b', { text: n + '대' })))));
+  });
+  if (!done.length) main.append(h('p', { class: 'center', text: '아직 저장된 수리 건이 없어요.' }));
+}
+
+// ───────── 관리자 ─────────
+async function fetchAll() {
+  const out = [];
+  let last = '';
+  for (;;) {
+    const base = S.db.collection('intake');
+    const q = last ? base.where('id', '>', last).orderBy('id').limit(1000) : base.orderBy('id').limit(1000);
+    const s = await q.get();
+    const rows = s.docs.map(d => d.data()).filter(Boolean);
+    out.push(...rows);
+    if (rows.length < 1000) break;
+    last = rows[rows.length - 1].id;
+  }
+  return out;
+}
+const qq = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+const toCsv = rows => '﻿' + [COLS.map(c => qq(c[0])), ...rows.map(r => COLS.map(c => qq(r[c[1]])))].map(a => a.join(',')).join('\r\n');
+const stamp = () => { const d = new Date(); return ymd(d) + '_' + pad(d.getHours()) + pad(d.getMinutes()); };
+
+function renderAdmin(main) {
+  main.append(h('div', { id: 'backup-alarm' }));
+  // 1. 입고리스트 올리기
+  const impDate = h('input', { type: 'date', class: 'in', id: 'imp-date', value: S.date });
+  const impFile = h('input', { type: 'file', class: 'in', id: 'imp-file', accept: '.xlsx,.xls,.csv' });
+  const impBox = h('div', { id: 'imp-box' });
+  impFile.addEventListener('change', () => parseImport(impFile.files[0], impDate.value, impBox));
+  impDate.addEventListener('change', () => { if (impFile.files[0]) parseImport(impFile.files[0], impDate.value, impBox); });
+  main.append(h('h2', { text: '입고리스트 올리기' }), h('section', { class: 'card' },
+    h('p', { class: 'hint', text: '이름(성명) · 연락처(전화) · 모델 · 증상 칸을 자동으로 찾아요. 연락처는 가운데 4자리만 저장해요.' }),
+    h('label', { class: 'lb', for: 'imp-date', text: '입고 날짜' }), impDate,
+    h('label', { class: 'lb', for: 'imp-file', text: '엑셀 파일 (.xlsx · .xls · .csv)' }), impFile, impBox));
+
+  // 2. 사용자 승인
+  const nm = h('input', { class: 'in', id: 'acc-name', autocomplete: 'off', placeholder: '예: 홍길동' });
+  const codeBox = h('div');
+  main.append(h('h2', { text: '사용자 승인' }), h('section', { class: 'card' },
+    h('label', { class: 'lb', for: 'acc-name', text: '승인할 사람 이름' }), nm,
+    h('button', { type: 'button', class: 'btn pri', text: '1회용 코드 만들기', onclick: async e => {
+      const name = nm.value.trim();
+      clear(codeBox);
+      if (!name) return codeBox.append(h('p', { class: 'msg bad', text: '이름을 입력해 주세요.' }));
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        let code, hash;
+        for (let i = 0; i < 5; i++) { code = newCode(); hash = await sha('as1|' + code); if (!(await S.db.doc('access/' + hash).get()).exists) break; }
+        await S.db.doc('access/' + hash).set({ id: hash, name, active: true, createdAt: nowIso(), usedBy: '', usedAt: '' });
+        audit('코드 발급', '', name);
+        nm.value = '';
+        codeBox.append(h('p', { class: 'hint', text: name + '님에게 아래 이름과 코드를 전해 주세요. 코드는 저장되지 않아 지금만 볼 수 있어요.' }),
+          h('div', { class: 'code', text: code }),
+          h('button', { type: 'button', class: 'btn', text: '코드 복사', onclick: () => navigator.clipboard.writeText(code).then(() => toast('복사했어요'), () => toast('길게 눌러 직접 복사해 주세요')) }));
+      } catch (err) { codeBox.append(h('p', { class: 'msg bad', text: '코드를 만들지 못했어요. (' + (err.code || '오류') + ')' })); }
+      b.disabled = false;
+    } }), codeBox,
+    h('h3', { text: '승인 목록', style: 'margin-top:18px' }), h('ul', { class: 'lst', id: 'acc-list' })));
+  if (!S.unsubAccess) S.unsubAccess = S.db.collection('access').onSnapshot(s => { S.access = s.docs.map(d => d.data()).filter(Boolean); renderAccess(); }, () => {});
+  renderAccess();
+
+  // 3. 내보내기
+  const exBox = h('div');
+  main.append(h('h2', { text: '내보내기' }), h('section', { class: 'card' },
+    h('p', { class: 'hint', text: '구글시트로 바로 보내기는 이 환경에서 할 수 없어요. 표를 복사해서 구글시트에 붙여넣거나, CSV 파일로 저장해서 가져오세요.' }),
+    h('button', { type: 'button', class: 'btn', text: '전체 표 만들기 (복사용)', onclick: async e => {
+      const b = e.currentTarget; b.disabled = true; clear(exBox).append(h('p', { class: 'count', text: '모으는 중…' }));
+      try {
+        const rows = await fetchAll();
+        const clean = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+        S.tsv = [COLS.map(c => c[0]), ...rows.map(r => COLS.map(c => clean(r[c[1]])))].map(a => a.join('\t')).join('\n');
+        const ta = h('textarea', { class: 'in', readOnly: true, rows: 5, value: S.tsv, 'aria-label': '복사할 표' });
+        clear(exBox).append(h('p', { class: 'msg info', text: rows.length + '건을 만들었어요. 아래 버튼으로 복사한 뒤 구글시트 A1 칸에 붙여넣으세요.' }),
+          h('button', { type: 'button', class: 'btn pri', text: '복사하기', onclick: () => navigator.clipboard.writeText(S.tsv).then(() => { toast('복사했어요'); audit('내보내기(복사)', '', rows.length + '건'); }, () => { ta.select(); toast('글상자를 길게 눌러 전체 선택 후 복사해 주세요'); }) }), ta);
+      } catch (err) { clear(exBox).append(h('p', { class: 'msg bad', text: '자료를 모으지 못했어요. (' + (err.code || '오류') + ')' })); }
+      b.disabled = false;
+    } }),
+    h('button', { type: 'button', class: 'btn', text: 'CSV 파일로 저장', onclick: async e => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const rows = await fetchAll();
+        await saveCsv('AS수리내역_' + stamp() + '.csv', toCsv(rows));
+        audit('내보내기(CSV)', '', rows.length + '건');
+      } catch (err) { if (err && err.code !== 'declined') toast('저장하지 못했어요'); }
+      b.disabled = false;
+    } }), exBox));
+
+  // 4. 백업
+  main.append(h('h2', { text: '백업' }), h('section', { class: 'card', id: 'backup-box' }));
+  renderBackupBox();
+
+  // 5. 복구
+  const rFile = h('input', { type: 'file', class: 'in', id: 'rest-file', accept: '.csv,text/csv' });
+  const rBox = h('div', { id: 'rest-box' });
+  rFile.addEventListener('change', () => parseRestore(rFile.files[0], rBox));
+  main.append(h('h2', { text: '복구' }), h('section', { class: 'card' },
+    h('p', { class: 'hint', text: '"지금 백업"으로 만든 CSV 파일을 올리세요. 확인 화면을 본 뒤 "복구 확정"을 눌러야 진행돼요.' }),
+    h('label', { class: 'lb', for: 'rest-file', text: '백업 CSV 파일' }), rFile, rBox));
+
+  // 6. 활동 기록
+  main.append(h('h2', { text: '활동 기록 (최근 40건)' }), h('section', { class: 'card' }, h('ul', { class: 'lst log', id: 'audit-list' })));
+  if (!S.unsubAudit) S.unsubAudit = S.db.collection('audit').orderBy('at', 'desc').limit(40).onSnapshot(s => { S.audit = s.docs.map(d => d.data()).filter(Boolean); renderAudit(); }, () => {});
+  renderAudit();
+}
+
+async function saveCsv(filename, text) {
+  if (!S.dl) { toast('이 화면에서는 파일 저장을 쓸 수 없어요'); throw { code: 'unavailable' }; }
+  try { return await S.dl.save({ filename, data: text }); }
+  catch (err) { toast(err.code === 'declined' ? '저장을 취소했어요' : '파일을 저장하지 못했어요'); throw err; }
+}
+
+function renderBackupBox() {
+  const box = $('backup-box'), alarm = $('backup-alarm');
+  if (!box) return;
+  const b = S.backup;
+  const late = new Date().getHours() >= 18 && (!b || b.date !== today());
+  clear(alarm);
+  if (late) alarm.append(h('div', { class: 'alarm', role: 'alert', text: '오늘 백업을 아직 하지 않았어요. 아래 "지금 백업"을 눌러 주세요.' }));
+  clear(box).append(
+    h('p', { text: b ? '마지막 백업: ' + fmtTime(b.at) + ' · ' + b.count + '건' : '아직 백업 기록이 없어요.' }),
+    h('button', { type: 'button', class: 'btn pri', text: '지금 백업', onclick: async e => {
+      const btn = e.currentTarget; btn.disabled = true; btn.textContent = '백업 파일 만드는 중…';
+      try {
+        const rows = await fetchAll();
+        const r = await saveCsv('AS백업_' + stamp() + '.csv', toCsv(rows));
+        if (r && r.status === 'saved') {
+          await S.db.doc('meta/backup').set({ date: today(), at: nowIso(), count: rows.length });
+          audit('백업', '', rows.length + '건');
+          toast('백업 파일을 저장했어요');
+        }
+      } catch {}
+      btn.disabled = false; btn.textContent = '지금 백업';
+    } }),
+    h('p', { class: 'hint', text: '매일 18시 자동 백업은 이 화면에서 할 수 없어요. 18시가 지나도 그날 백업이 없으면 관리자 화면에 빨간 안내가 나와요.' }));
+}
+
+function renderAccess() {
+  const ul = $('acc-list');
+  if (!ul) return;
+  clear(ul);
+  const list = [...S.access].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  if (!list.length) return ul.append(h('li', { text: '아직 승인한 사람이 없어요.' }));
+  list.forEach(a => {
+    const st = a.active !== true ? '차단됨' : a.usedBy ? '사용중' : '미사용';
+    ul.append(h('li', {},
+      h('div', {}, h('b', { text: a.name || '(이름 없음)' }), h('small', { text: st + ' · 발급 ' + fmtTime(a.createdAt) + (a.usedAt ? ' · 입장 ' + fmtTime(a.usedAt) : '') })),
+      h('button', { type: 'button', class: 'btn small', text: a.active === true ? '차단' : '복구', onclick: async e => {
+        e.currentTarget.disabled = true;
+        try { await S.db.doc('access/' + a.id).update({ active: a.active !== true }); audit(a.active === true ? '코드 차단' : '코드 복구', '', a.name); }
+        catch { toast('바꾸지 못했어요'); e.currentTarget.disabled = false; }
+      } })));
+  });
+}
+
+function renderAudit() {
+  const ul = $('audit-list');
+  if (!ul) return;
+  clear(ul);
+  if (!S.audit.length) return ul.append(h('li', { text: '기록이 없어요.' }));
+  S.audit.forEach(a => ul.append(h('li', {}, h('time', { text: fmtTime(a.at) }), h('b', { text: (a.ini || '?') + ' ' }), a.action, a.item ? ' · ' + a.item : '', a.extra ? ' · ' + a.extra : '', h('small', { text: 'id ' + String(a.uid || '').slice(0, 8) }))));
+}
+
+// ── 엑셀 → 입고 ──
+async function readSheetRows(file) {
+  if (!window.XLSX) throw new Error('엑셀 기능을 아직 불러오는 중이에요. 잠시 후 다시 골라 주세요.');
+  let wb;
+  if (/\.csv$/i.test(file.name)) {
+    const buf = await file.arrayBuffer();
+    let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('euc-kr').decode(buf); }
+    wb = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
+  } else wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+}
+
+async function parseImport(file, date, box) {
+  clear(box);
+  if (!file) return;
+  if (!date) return box.append(h('p', { class: 'msg bad', text: '입고 날짜를 골라 주세요.' }));
+  box.append(h('p', { class: 'count', text: '파일을 읽는 중…' }));
+  try {
+    const rows = await readSheetRows(file);
+    const pats = { name: /이름|성명/, phone: /연락처|전화/, model: /모델/, symptom: /증상/ };
+    let hr = -1, map = null;
+    for (let i = 0; i < Math.min(10, rows.length); i++) {
+      const m = {};
+      for (const [k, re] of Object.entries(pats)) m[k] = rows[i].findIndex(c => re.test(String(c).replace(/\s/g, '')));
+      if (Object.values(m).filter(v => v >= 0).length >= 2) { hr = i; map = m; break; }
+    }
+    if (hr < 0) throw new Error('이름 · 연락처 · 모델 · 증상 칸 제목을 찾지 못했어요.');
+    const cell = (r, k) => map[k] >= 0 ? String(r[map[k]] ?? '').trim() : '';
+    const parsed = rows.slice(hr + 1).map(r => ({ name: cell(r, 'name'), phone4: phone4(cell(r, 'phone')), model: cell(r, 'model'), symptom: cell(r, 'symptom') })).filter(x => x.name || x.model);
+    const ex = await S.db.collection('intake').where('date', '==', date).get();
+    const keys = new Set(ex.docs.map(d => d.data()).filter(Boolean).map(d => [d.name, d.phone4, d.model].join('|')));
+    const fresh = [];
+    for (const x of parsed) { const k = [x.name, x.phone4, x.model].join('|'); if (keys.has(k)) continue; keys.add(k); fresh.push(x); }
+    const missing = Object.entries(map).filter(([, v]) => v < 0).map(([k]) => ({ name: '이름', phone: '연락처', model: '모델', symptom: '증상' }[k]));
+    clear(box).append(
+      h('p', { class: 'msg info', text: file.name + ': ' + parsed.length + '건 중 중복 ' + (parsed.length - fresh.length) + '건을 빼고 ' + fresh.length + '건을 ' + date + ' 입고로 저장해요.' }),
+      missing.length ? h('p', { class: 'msg bad', text: '못 찾은 칸: ' + missing.join(', ') + ' (빈 칸으로 저장돼요)' }) : null,
+      fresh.slice(0, 3).map(x => h('p', { class: 'hint', text: '예) ' + x.name + ' · ' + x.phone4 + ' · ' + x.model + ' · ' + x.symptom })));
+    if (!fresh.length) return;
+    const prog = h('p', { class: 'count' });
+    const go = h('button', { type: 'button', class: 'btn pri', text: fresh.length + '건 저장하기', onclick: async () => {
+      go.disabled = true;
+      const batch = Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4);
+      let n = 0;
+      try {
+        for (const x of fresh) {
+          const id = date + '-' + batch + '-' + pad(n + 1, 3);
+          await S.db.doc('intake/' + id).set({ id, date, name: x.name, phone4: x.phone4, model: x.model, symptom: x.symptom, serial: '', mfg: '', partsIn: '', cause: '', partsUsed: '', count: '', fault: '', status: '', repairer: '', repairerUid: '', savedAt: '' });
+          n++; prog.textContent = '저장 중 ' + n + ' / ' + fresh.length;
+        }
+        audit('불러오기', '', date + ' ' + n + '건 (' + file.name + ')');
+        clear(box).append(h('p', { class: 'msg good', text: n + '건을 ' + date + ' 입고로 저장했어요.' }));
+      } catch (err) {
+        audit('불러오기(중단)', '', date + ' ' + n + '건');
+        prog.textContent = n + '건까지 저장하고 멈췄어요. (' + (err.code || '오류') + ') 같은 파일을 다시 올리면 남은 건만 저장돼요.';
+      }
+    } });
+    box.append(go, prog);
+  } catch (err) { clear(box).append(h('p', { class: 'msg bad', text: err.message || '파일을 읽지 못했어요.' })); }
+}
+
+// ── 복구 ──
+async function parseRestore(file, box) {
+  clear(box);
+  if (!file) return;
+  box.append(h('p', { class: 'count', text: '파일을 확인하는 중…' }));
+  try {
+    if (!window.XLSX) throw new Error('엑셀 기능을 아직 불러오는 중이에요. 잠시 후 다시 골라 주세요.');
+    const text = (await file.text()).replace(/^﻿/, '');
+    const wb = XLSX.read(text, { type: 'string', raw: true });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: true, defval: '' });
+    if (!rows.length || !('접수번호' in rows[0])) throw new Error('접수번호 열이 없어요. "지금 백업"으로 만든 CSV인지 확인해 주세요.');
+    const okId = s => /^[A-Za-z0-9_\-.~:@+]+$/.test(s) && s !== '.' && s !== '..';
+    const recs = rows.map(r => {
+      const o = {}; COLS.forEach(([lab, key]) => { o[key] = String(r[lab] ?? '').trim(); });
+      o.phone4 = o.phone4 ? phone4(o.phone4) : ''; o.count = o.count === '' ? '' : Number(o.count.replace(/\D/g, '')) || 0;
+      return o;
+    }).filter(o => okId(o.id));
+    const all = await fetchAll();
+    const have = new Map(all.map(d => [d.id, d]));
+    S.rest = { recs, have, mode: 'safe', file: file.name };
+    drawRestore(box, rows.length);
+  } catch (err) { clear(box).append(h('p', { class: 'msg bad', text: err.message || '파일을 읽지 못했어요.' })); }
+}
+
+function drawRestore(box, totalRows) {
+  const R = S.rest;
+  const todo = R.mode === 'safe' ? R.recs.filter(o => !R.have.has(o.id)) : R.recs;
+  const prog = h('p', { class: 'count' }), bar = h('i', { style: 'width:0%' });
+  const modeBtn = (k, l) => h('button', { type: 'button', class: 'choice', 'aria-pressed': String(R.mode === k), text: l, onclick: () => { R.mode = k; drawRestore(box, totalRows); } });
+  const go = h('button', { type: 'button', class: 'btn pri', text: '복구 확정 (' + todo.length + '건)', disabled: !todo.length, onclick: async () => {
+    go.disabled = true;
+    let n = 0;
+    try {
+      for (const o of todo) {
+        const old = R.have.get(o.id) || {};
+        await S.db.doc('intake/' + o.id).set({ ...o, repairerUid: old.repairerUid || '', savedAt: old.savedAt || '' });
+        n++; prog.textContent = '복구 중 ' + n + ' / ' + todo.length; bar.style.width = (n / todo.length * 100) + '%';
+      }
+      audit('복구', '', n + '건 (' + (R.mode === 'safe' ? '없는 건만' : '전부 덮어쓰기') + ', ' + R.file + ')');
+      clear(box).append(h('p', { class: 'msg good', text: n + '건을 복구했어요.' }));
+      S.rest = null;
+    } catch (err) {
+      audit('복구(중단)', '', n + '건');
+      prog.textContent = n + '건까지 복구하고 멈췄어요. (' + (err.code || '오류') + ')';
+    }
+  } });
+  clear(box).append(
+    h('p', { class: 'msg info', text: '파일 ' + totalRows + '건 중 ' + todo.length + '건을 복구해요.' + (R.recs.length < totalRows ? ' (접수번호가 잘못된 ' + (totalRows - R.recs.length) + '건 제외)' : '') }),
+    h('div', { class: 'choices c2' }, modeBtn('safe', '없는 건만 복구 (안전)'), modeBtn('all', '전부 덮어쓰기')),
+    R.mode === 'all' ? h('p', { class: 'msg bad', text: '이미 있는 ' + R.recs.filter(o => R.have.has(o.id)).length + '건도 파일 내용으로 바뀌어요.' }) : null,
+    go, h('div', { class: 'bar' }, bar), prog);
+}
+
+boot().catch(err => { console.error(err); screen(h('p', { class: 'center', text: '앱을 여는 중 문제가 생겼어요. 새로고침해 주세요.' })); });
+}
+</script>
+</body>
+</html>
