@@ -1,3 +1,7 @@
+# 이 저장소의 앱들
+
+- `as-repair/` — 가전 AS 수리내역 기록 웹앱 (서버 없이 기기 저장, 자세한 내용은 `as-repair/README.md`)
+
 # 약물 검색 사전 - 브라우저에서 APK 빌드
 
 GitHub에서 새 Public 또는 Private 저장소를 생성하고 이 폴더 안의 `lib`와 `.github` 폴더 및 `README.md`를 업로드하세요.
