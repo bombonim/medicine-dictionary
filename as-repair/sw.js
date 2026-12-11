@@ -1,5 +1,5 @@
 // 오프라인(인터넷이 안 될 때)에도 앱이 열리도록 파일을 저장해 둠
-const VERSION = 'as-repair-v9';
+const VERSION = 'as-repair-v10';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'excel.js', 'manifest.webmanifest',
   'vendor/xlsx.full.min.js', 'vendor/html2canvas.min.js', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

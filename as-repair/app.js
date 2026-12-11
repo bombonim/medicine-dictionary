@@ -79,6 +79,8 @@ const state = {
   query: '',
   filter: 'all',   // 수리 대기 제품 화면: all | new | progress | hold
   doneDate: null,  // 수리 완료 화면에서 고른 날짜
+  mePeriod: 'day',     // 마이페이지 그래프: day | week | month
+  teamPeriod: 'month', // 기사별 비교: today | week | month | all
   batch: 'all',
   pendingImport: null,
 };
@@ -261,6 +263,8 @@ async function route() {
   $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.toggle('with-tabbar', !!tab);
   setBack(null);
+  $('#btn-me').hidden = !tab || !Settings.data.tech;
+  $('#me-ini').textContent = Settings.data.tech;
   if (!Settings.data.tech) return renderSetup();
   try {
     switch (page) {
@@ -269,6 +273,8 @@ async function route() {
       case 'ship': return await renderShipList();
       case 'shipitem': return await renderShip(id);
       case 'models': return await renderModels();
+      case 'me': return await renderMe();
+      case 'team': return await renderTeam();
       case 'model': return await renderModelEdit(decodeURIComponent(id || ''));
       case 'item': return await renderItem(id);
       case 'report': return await renderReport(id, params.get('new'));
@@ -352,7 +358,7 @@ function itemCard(it, act = 'open') {
 function matches(it, q) {
   if (!q) return true;
   const qs = q.toLowerCase().replace(/\s+/g, '');
-  const hay = [it.name, it.phone4, it.model, it.symptom, it.serial, it.tech].join('|').toLowerCase().replace(/\s+/g, '');
+  const hay = [it.name, it.phone4, it.model, it.symptom, it.serial, it.tech, it.status === 'wait' ? '' : resultOf(it.result)?.label].join('|').toLowerCase().replace(/\s+/g, '');
   if (hay.includes(qs)) return true;
   // 마스킹된 이름 "홍*동"을 "홍길동"으로 찾아도 맞게
   if (it.name && it.name.length === qs.length) {
@@ -1274,6 +1280,164 @@ function renderShipCost(it) {
     `<button class="${it.costType === k ? 'on' : ''}" data-act="ship-cost" data-id="${it.id}" data-k="${k}" aria-pressed="${it.costType === k}">${l}</button>`).join('');
 }
 
+// ───────────────────────── 실적 (마이페이지 · 기사별 비교) ─────────────────────────
+const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+function weekStart(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+// 수리 실적 = '작성 완료'한 기록 (수리 완료 · 이상 없음 · 수리 불가 · 폐기). 부품 대기는 빼요.
+const doneRecords = tech => state.items.filter(it => it.status === 'done' && it.repairDate && (tech === undefined || (it.tech || '') === tech));
+const modelName = m => (modelInfo(m) || { model: m || '모델 없음' }).model;
+
+function periodSummary(list) {
+  const t = today(), ws = ymd(weekStart(new Date())), mo = t.slice(0, 7);
+  return {
+    today: list.filter(it => it.repairDate === t).length,
+    week: list.filter(it => it.repairDate >= ws && it.repairDate <= t).length,
+    month: list.filter(it => it.repairDate.startsWith(mo)).length,
+    all: list.length,
+  };
+}
+const inPeriod = (it, p) => {
+  const t = today();
+  if (p === 'today') return it.repairDate === t;
+  if (p === 'week') return it.repairDate >= ymd(weekStart(new Date())) && it.repairDate <= t;
+  if (p === 'month') return it.repairDate.startsWith(t.slice(0, 7));
+  return true;
+};
+const PERIOD_NAMES = { today: '오늘', week: '이번 주', month: '이번 달', all: '전체' };
+
+function buckets(list, period, count = period === 'day' ? 14 : period === 'week' ? 12 : 12) {
+  const now = new Date();
+  const out = [];
+  for (let i = count - 1; i >= 0; i--) {
+    if (period === 'day') {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      out.push({ key: ymd(d), label: `${d.getMonth() + 1}/${d.getDate()}`, full: korDate(ymd(d)), n: 0 });
+    } else if (period === 'week') {
+      const d = weekStart(now); d.setDate(d.getDate() - 7 * i);
+      out.push({ key: ymd(d), label: `${d.getMonth() + 1}/${d.getDate()}`, full: `${shortDate(ymd(d))}부터 한 주`, n: 0 });
+    } else {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      out.push({ key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, label: `${d.getMonth() + 1}월`, full: `${d.getFullYear()}년 ${d.getMonth() + 1}월`, n: 0 });
+    }
+  }
+  const keyOf = it => period === 'day' ? it.repairDate : period === 'week' ? ymd(weekStart(parseD(it.repairDate))) : it.repairDate.slice(0, 7);
+  const idx = new Map(out.map((b, i) => [b.key, i]));
+  list.forEach(it => { const i = idx.get(keyOf(it)); if (i != null) out[i].n++; });
+  return out;
+}
+
+// 세로 막대 그래프 (한 가지 색). 가장 높은 막대와 마지막 막대에만 숫자, 나머지는 눌러서 확인
+function columnChart(bs, { max, small = false } = {}) {
+  const top = Math.max(1, max ?? Math.max(...bs.map(b => b.n)));
+  let maxI = 0; bs.forEach((b, i) => { if (b.n > bs[maxI].n) maxI = i; });
+  const step = bs.length > 8 ? 2 : 1;
+  return `
+    <div class="colchart ${small ? 'small' : ''}">
+      <div class="colchart-plot">${bs.map((b, i) => `
+        <button class="col" data-act="col-tip" data-tip="${esc(b.full)} · ${b.n}건" aria-label="${esc(b.full)} ${b.n}건">
+          <span class="col-val">${!small && b.n && (i === maxI || i === bs.length - 1) ? b.n : ''}</span>
+          <span class="col-bar ${b.n ? '' : 'zero'}" style="height:${(b.n / top) * 100}%"></span>
+        </button>`).join('')}</div>
+      <div class="colchart-x">${bs.map((b, i) => `<span>${(bs.length - 1 - i) % step === 0 ? esc(b.label) : ''}</span>`).join('')}</div>
+      ${small ? '' : '<p class="chart-readout">막대를 누르면 건수가 나와요</p>'}
+    </div>`;
+}
+
+// 가로 막대 목록 (모델별 · 결과별 · 기사별)
+function barList(rows, unit = '건') {
+  if (!rows.length) return '<p class="hint">아직 기록이 없어요.</p>';
+  const top = Math.max(1, ...rows.map(r => r.n));
+  return `<ul class="hbars">${rows.map(r => `
+    <li><span class="hb-label">${esc(r.label)}</span>
+      <span class="hb-track"><span class="hb-bar" style="width:${(r.n / top) * 100}%"></span></span>
+      <b class="hb-n">${r.n}${unit}</b></li>`).join('')}</ul>`;
+}
+function countBy(list, fn, limit = 10) {
+  const m = new Map();
+  list.forEach(it => { const k = fn(it); m.set(k, (m.get(k) || 0) + 1); });
+  const rows = [...m].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  if (rows.length > limit) {
+    const rest = rows.splice(limit - 1);
+    rows.push({ label: `그 밖에 ${rest.length}개`, n: rest.reduce((a, r) => a + r.n, 0) });
+  }
+  return rows;
+}
+const tiles = sm => `
+  <div class="stat-tiles">
+    ${['today', 'week', 'month', 'all'].map(k => `<div class="stat-tile"><small>${PERIOD_NAMES[k]}</small><b>${sm[k]}</b><span>건</span></div>`).join('')}
+  </div>`;
+
+function renderMe() {
+  const me = Settings.data.tech;
+  setTitle(`${me}님 실적`);
+  setBack(prevHash && !prevHash.startsWith('#/me') ? prevHash.split('?')[0] : '#/todo', '돌아가기');
+  const list = doneRecords(me);
+  const p = state.mePeriod;
+  $('#view').innerHTML = `
+    <div class="page">
+      <p class="hint">내가 <b>작성 완료</b>한 수리 기록이에요 (부품 대기는 빼요).</p>
+      ${tiles(periodSummary(list))}
+      <section class="card">
+        <div class="label">수리 건수</div>
+        <div class="seg seg-3">${[['day', '일간'], ['week', '주간'], ['month', '월간']].map(([k, l]) => `<button class="${p === k ? 'on' : ''}" data-act="me-period" data-k="${k}" aria-pressed="${p === k}">${l}</button>`).join('')}</div>
+        <p class="hint">${p === 'day' ? '최근 14일' : p === 'week' ? '최근 12주 (월요일부터)' : '최근 12개월'}</p>
+        ${columnChart(buckets(list, p))}
+      </section>
+      <section class="card">
+        <div class="label">모델별 건수 <span class="opt">전체 기간</span></div>
+        ${barList(countBy(list, it => modelName(it.model)))}
+      </section>
+      <section class="card">
+        <div class="label">처리 결과별 <span class="opt">전체 기간</span></div>
+        ${barList(countBy(list, it => resultOf(it.result)?.label || '결과 없음'))}
+      </section>
+      ${Settings.data.admin ? `<a class="btn btn-primary btn-lg btn-block" href="#/team">📊 기사별 실적 비교 <small>관리자</small></a>` : ''}
+    </div>`;
+}
+
+function renderTeam() {
+  if (!Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/me'); }
+  setTitle('기사별 실적 비교');
+  setBack('#/me', '내 실적');
+  const all = doneRecords();
+  const techs = [...new Set(all.map(it => it.tech || '(담당 없음)'))];
+  const of = t => all.filter(it => (it.tech || '(담당 없음)') === t);
+  const p = state.teamPeriod;
+  const sums = techs.map(t => ({ t, sm: periodSummary(of(t)) })).sort((a, b) => b.sm[p] - a.sm[p] || b.sm.all - a.sm.all || a.t.localeCompare(b.t));
+  const months = techs.length ? Math.max(...techs.map(t => Math.max(...buckets(of(t), 'month', 6).map(b => b.n)))) : 1;
+  $('#view').innerHTML = `
+    <div class="page">
+      <p class="notice">이 기기에 있는 기록만 계산해요. 다른 기사 기기의 기록은 그 기기에서 <b>백업 파일 만들기</b> → 이 기기에서 <b>백업 불러오기</b>로 합치면 함께 보여요.</p>
+      ${techs.length ? `
+      <section class="card">
+        <div class="label">기사별 수리 건수</div>
+        <div class="seg seg-4">${Object.entries(PERIOD_NAMES).map(([k, l]) => `<button class="${p === k ? 'on' : ''}" data-act="team-period" data-k="${k}" aria-pressed="${p === k}">${l}</button>`).join('')}</div>
+        ${barList(sums.map(x => ({ label: x.t, n: x.sm[p] })))}
+      </section>
+      <section class="card">
+        <div class="label">한눈에 보기</div>
+        <div class="table-wrap"><table class="stat-table">
+          <thead><tr><th>기사</th><th>오늘</th><th>이번 주</th><th>이번 달</th><th>전체</th><th>많이 고친 모델</th></tr></thead>
+          <tbody>${sums.map(x => {
+            const topM = countBy(of(x.t), it => modelName(it.model), 99)[0];
+            return `<tr><th>${esc(x.t)}</th><td>${x.sm.today}</td><td>${x.sm.week}</td><td>${x.sm.month}</td><td><b>${x.sm.all}</b></td><td>${topM ? `${esc(topM.label)} (${topM.n})` : '-'}</td></tr>`;
+          }).join('')}</tbody>
+        </table></div>
+      </section>
+      <section class="card">
+        <div class="label">기사별 월간 추이 <span class="opt">최근 6개월 · 같은 눈금</span></div>
+        <div class="multiples">${sums.map(x => `
+          <div class="multiple"><div class="multiple-head"><b>${esc(x.t)}</b><small>6개월 ${buckets(of(x.t), 'month', 6).reduce((a, b) => a + b.n, 0)}건</small></div>
+            ${columnChart(buckets(of(x.t), 'month', 6), { max: months, small: true })}</div>`).join('')}</div>
+        <p class="chart-readout">막대를 누르면 건수가 나와요</p>
+      </section>
+      <section class="card">
+        <div class="label">모델별 건수 <span class="opt">전체 기사 · ${PERIOD_NAMES[p]}</span></div>
+        ${barList(countBy(all.filter(it => inPeriod(it, p)), it => modelName(it.model)))}
+      </section>` : '<div class="empty">아직 작성 완료한 수리 기록이 없어요.</div>'}
+    </div>`;
+}
+
 // ───────────────────────── 모델별 부속품 · 부품 ─────────────────────────
 function renderModels() {
   setTitle('모델별 부속품·부품');
@@ -1466,6 +1630,16 @@ const actions = {
     Settings.set('tech', v);
     toast(`${mine.length}건의 담당 기사를 ${v}(으)로 바꿨어요`, 'ok');
     renderMore();
+  },
+  me: () => go('#/me'),
+  'me-period': el => { state.mePeriod = el.dataset.k; renderMe(); },
+  'team-period': el => { state.teamPeriod = el.dataset.k; renderTeam(); },
+  'col-tip': el => {
+    const box = el.closest('.card') || document;
+    $$('.col.on', box).forEach(c => c.classList.remove('on'));
+    el.classList.add('on');
+    const r = $('.chart-readout', el.closest('.colchart').parentElement) || $('.chart-readout', box);
+    if (r) r.textContent = el.dataset.tip;
   },
   'admin-off': () => { Settings.set('admin', false); toast('관리자 모드를 껐어요'); renderMore(); },
   'go-todo': () => { state.filter = 'all'; state.batch = 'all'; state.query = ''; go('#/todo'); },

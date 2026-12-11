@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <header class="topbar">
@@ -22,6 +22,10 @@
     </button>
     <h1 id="title">AS 수리내역</h1>
     <span id="save-state" class="save-state" aria-live="polite"></span>
+    <button class="me-btn" id="btn-me" data-act="me" aria-label="마이페이지 · 내 실적" hidden>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+      <span id="me-ini"></span>
+    </button>
   </header>
 
   <main id="view"></main>
@@ -52,8 +56,8 @@
   <input type="file" id="file-photo" accept="image/*" capture="environment" hidden>
   <input type="file" id="file-backup" accept=".json,application/json" hidden>
 
-  <script src="db.js?v=9"></script>
-  <script src="excel.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="db.js?v=10"></script>
+  <script src="excel.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
