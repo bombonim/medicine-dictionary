@@ -781,7 +781,6 @@ function reportHTML(it, urls = []) {
         ${it.shipped ? row('출고', `${korDate(it.shipDate)}${it.costType ? ` · ${it.costType === 'paid' ? '유상' : '무상'}` : ''}`) : ''}
       </table>
       ${urls.length ? `<div class="report-photos">${urls.map(u => `<img src="${u}" alt="">`).join('')}</div>` : ''}
-      <footer class="sign">담당 기사 <span>${esc(it.tech)}</span> (서명)</footer>
     </article>`;
 }
 
