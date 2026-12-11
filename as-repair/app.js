@@ -107,6 +107,18 @@ function blankItem(fields) {
   };
 }
 
+// 예전 버전에서 저장한 기록에는 새로 생긴 칸이 없을 수 있어서 빈 값으로 채움
+const ARRAY_FIELDS = ['causes', 'actions', 'parts', 'photos', 'accessories'];
+function normItem(it) {
+  const base = blankItem({});
+  const n = { ...base, ...it };
+  for (const k of Object.keys(base)) if (n[k] == null) n[k] = base[k];
+  for (const k of ARRAY_FIELDS) if (!Array.isArray(n[k])) n[k] = [];
+  n.parts = n.parts.filter(p => p && typeof p === 'object').map(p => ({ ...p, name: String(p.name ?? ''), qty: Math.max(1, Number(p.qty) || 1) }));
+  if (!n.extra || typeof n.extra !== 'object') n.extra = {};
+  return n;
+}
+
 async function saveItem(it) {
   it.updatedAt = new Date().toISOString();
   const i = state.items.findIndex(x => x.id === it.id);
@@ -249,19 +261,19 @@ async function route() {
   setBack(null);
   try {
     switch (page) {
-      case 'done': return renderList('done');
-      case 'more': return renderMore();
-      case 'ship': return renderShipList();
-      case 'shipitem': return renderShip(id);
-      case 'models': return renderModels();
-      case 'model': return renderModelEdit(decodeURIComponent(id || ''));
-      case 'item': return renderItem(id);
-      case 'report': return renderReport(id, params.get('new'));
-      case 'import': return renderImport();
-      case 'add': return renderAddForm();
-      case 'edit': return renderAddForm(id);
-      case 'print': return renderPrintMany(id);
-      default: return renderList('todo');
+      case 'done': return await renderList('done');
+      case 'more': return await renderMore();
+      case 'ship': return await renderShipList();
+      case 'shipitem': return await renderShip(id);
+      case 'models': return await renderModels();
+      case 'model': return await renderModelEdit(decodeURIComponent(id || ''));
+      case 'item': return await renderItem(id);
+      case 'report': return await renderReport(id, params.get('new'));
+      case 'import': return await renderImport();
+      case 'add': return await renderAddForm();
+      case 'edit': return await renderAddForm(id);
+      case 'print': return await renderPrintMany(id);
+      default: return await renderList('todo');
     }
   } catch (err) {
     console.error(err);
@@ -386,7 +398,7 @@ function renderCards(kind) {
     });
     el.innerHTML = html;
   } else {
-    el.innerHTML = list.map(itemCard).join('');
+    el.innerHTML = list.map(it => itemCard(it)).join('');
   }
 }
 
@@ -415,7 +427,7 @@ async function flush() {
 function renderItem(id) {
   const found = state.items.find(x => x.id === id);
   if (!found) { toast('제품을 찾을 수 없어요'); return go('#/todo'); }
-  cur = JSON.parse(JSON.stringify(found));
+  cur = normItem(JSON.parse(JSON.stringify(found)));
   const wasDone = cur.status === 'done' || cur.status === 'hold';
   if (!cur.tech) cur.tech = Settings.data.tech;
   setTitle('수리 기록');
@@ -1604,7 +1616,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sav
 window.addEventListener('pagehide', () => { if (saveTimer) flush(); });
 
 async function loadAll() {
-  [state.items, state.batches] = await Promise.all([DB.items.all(), DB.batches.all()]);
+  const [items, batches] = await Promise.all([DB.items.all(), DB.batches.all()]);
+  state.items = items.map(normItem);
+  state.batches = batches;
   updateCounts();
 }
 
