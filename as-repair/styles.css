@@ -444,3 +444,4 @@ details.card[open] summary::before { content: "▾ "; }
 /* ── 제조년월 직접 입력 ── */
 .input-mfg { max-width: 12rem; letter-spacing: .12em; }
 .mfg-ok { color: var(--good); font-size: 1.05rem; }
+.tech-fixed { font-size: 1.3rem; font-weight: 800; color: var(--accent); min-height: var(--tap); display: flex; align-items: center; }

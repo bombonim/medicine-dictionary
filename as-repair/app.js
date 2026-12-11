@@ -260,6 +260,7 @@ async function route() {
   $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.toggle('with-tabbar', !!tab);
   setBack(null);
+  if (!Settings.data.tech) return renderSetup();
   try {
     switch (page) {
       case 'done': return await renderList('done');
@@ -280,6 +281,35 @@ async function route() {
     console.error(err);
     main.innerHTML = `<div class="empty"><p>화면을 여는 중 문제가 생겼어요.</p><a class="btn btn-primary" href="#/todo">처음으로</a></div>`;
   }
+}
+
+const normIni = v => String(v || '').toUpperCase().replace(/\s+/g, '').slice(0, 6);
+function renderSetup() {
+  $('#tabbar').hidden = true;
+  document.body.classList.remove('with-tabbar');
+  setTitle('처음 시작');
+  $('#view').innerHTML = `
+    <form class="page" id="setup-form" autocomplete="off">
+      <div class="welcome">
+        <div class="welcome-icon">👋</div>
+        <h2>내 이니셜을 넣어 주세요</h2>
+        <p>수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.<br>한 번 정하면 관리자만 바꿀 수 있어요.</p>
+      </div>
+      <section class="card">
+        <label class="label" for="setup-ini">내 이니셜 <em class="req">필수</em></label>
+        <input class="input input-serial" id="setup-ini" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="예: KJS">
+      </section>
+      <button class="btn btn-primary btn-xl btn-block" type="submit">시작하기</button>
+    </form>`;
+  $('#setup-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const v = normIni($('#setup-ini').value);
+    if (!v) { toast('이니셜을 넣어 주세요', 'bad'); return; }
+    if (!await ask(`담당 기사를 <b>${esc(v)}</b>(으)로 정할까요?`, { ok: '네, 정할게요', sub: '나중에는 관리자만 바꿀 수 있어요.' })) return;
+    Settings.set('tech', v);
+    toast(`${v}님, 반가워요`, 'ok');
+    route();
+  });
 }
 
 let backTarget = null;
@@ -430,7 +460,7 @@ function renderItem(id) {
   if (!found) { toast('제품을 찾을 수 없어요'); return go('#/todo'); }
   cur = normItem(JSON.parse(JSON.stringify(found)));
   const wasDone = cur.status === 'done' || cur.status === 'hold';
-  if (!cur.tech) cur.tech = Settings.data.tech;
+  if (!cur.tech) cur.tech = Settings.data.tech;  // 처음 등록한 내 이니셜로 고정
   setTitle('수리 기록');
   setBack(cur.status === 'done' ? '#/done' : '#/todo');
   leaveHook = async () => { if (saveTimer) await flush(); cur = null; };
@@ -458,9 +488,9 @@ function renderItem(id) {
       <h2 class="step"><span>1</span>제품 정보</h2>
       <section class="card" id="sec-serial">
         <label class="label" for="f-serial">시리얼 번호 <em class="req">필수</em></label>
-        <p class="hint">제품 뒷면·옆면 스티커의 <b>S/N</b> 또는 <b>Serial No.</b></p>
-        <input id="f-serial" class="input input-serial" data-field="serial" value="${esc(cur.serial)}"
-          autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="여기를 눌러 입력">
+        <p class="hint">제품 스티커의 <b>S/N</b> · <b>Serial No.</b> <b>4자리</b></p>
+        <input id="f-serial" class="input input-serial input-mfg" data-field="serial" value="${esc(cur.serial)}" maxlength="4"
+          autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="4자리">
         <div id="serial-check"></div>
         <label class="check"><input type="checkbox" id="f-noserial" ${cur.noSerial ? 'checked' : ''}><span>스티커가 없거나 읽을 수 없어요</span></label>
       </section>
@@ -509,8 +539,8 @@ function renderItem(id) {
       <h2 class="step"><span>3</span>담당 · 날짜</h2>
       <section class="card two-col">
         <div>
-          <label class="label" for="f-tech">담당 기사</label>
-          <input id="f-tech" class="input" data-field="tech" value="${esc(cur.tech)}" placeholder="이름" autocomplete="off">
+          <div class="label">담당 기사</div>
+          <div class="tech-fixed">${esc(cur.tech) || '-'}</div>
         </div>
         <div>
           <label class="label" for="f-date">수리한 날</label>
@@ -557,7 +587,7 @@ function renderSerialCheck() {
   const same = key.length >= 4 ? state.items.filter(x => x.id !== cur.id && serialKey(x.serial) === key) : [];
   el.innerHTML = `
     <div class="serial-preview" aria-label="입력한 시리얼 확인">${groups.map(g => `<span>${esc(g)}</span>`).join('')}</div>
-    <p class="hint">${s.length}글자${confusing ? ' · 숫자 <b>0</b>과 영문 <b>O</b>, 숫자 <b>1</b>과 영문 <b>I</b>를 한 번 더 확인하세요' : ''}</p>
+    <p class="hint ${s.length === 4 ? 'mfg-ok' : 'danger-text'}">${s.length === 4 ? '✓ 4자리' : `4자리 중 ${s.length}자리`}${confusing ? ' · 숫자 <b>0</b>과 영문 <b>O</b>, 숫자 <b>1</b>과 영문 <b>I</b>를 한 번 더 확인하세요' : ''}</p>
     ${same.map(x => `
       <a class="notice warn" href="#/report/${x.id}">
         ⚠ 같은 시리얼을 <b>${x.repairDate ? korDate(x.repairDate) : '이전에'}</b> 접수했어요
@@ -687,7 +717,7 @@ function shrink(file) {
 
 function missingFields(it) {
   const miss = [];
-  if (!it.serial && !it.noSerial) miss.push(['sec-serial', '시리얼 번호']);
+  if (!it.noSerial && (it.serial || '').length !== 4) miss.push(['sec-serial', it.serial ? `시리얼 번호 4자리 (지금 ${it.serial.length}자리)` : '시리얼 번호']);
   if (!it.mfg) miss.push(['sec-mfg', '제조년월']);
   if (!it.result) miss.push(['sec-result', '처리 결과']);
   if (it.result === 'fixed' && !it.actions.length && !it.actionNote.trim()) miss.push(['sec-actions', '수리 내용']);
@@ -711,7 +741,7 @@ async function complete() {
   cur.status = cur.result === 'parts' ? 'hold' : 'done';
   cur.repairDate = cur.repairDate || today();
   cur.doneAt = cur.doneAt || new Date().toISOString();
-  if (cur.tech) Settings.set('tech', cur.tech);
+  if (!cur.tech) cur.tech = Settings.data.tech;
   await flush();
   // 작성 화면 대신 내역서로 (뒤로 가기 하면 목록으로)
   location.replace(`#/report/${cur.id}?new=1`);
@@ -987,15 +1017,15 @@ async function addSample() {
     [{ name: '박*호', phone4: '1047', model: 'MW-23K 전자레인지', symptom: '돌아가는데 데워지지 않음' }],
     [{ name: '최*영', phone4: '7712', model: 'AC-09S 에어컨', symptom: '전원이 안 켜짐' }],
     [{ name: '정*아', phone4: '2298', model: 'VC-S70 청소기', symptom: '흡입력이 약함, 타는 냄새' }],
-    [{ name: '한*진', phone4: '3390', model: 'WM-T21A 세탁기', symptom: '물이 안 빠짐', serial: 'WT21A2205K0381', mfg: '2022-05',
+    [{ name: '한*진', phone4: '3390', model: 'WM-T21A 세탁기', symptom: '물이 안 빠짐', serial: 'K381', mfg: '2022-05',
       accessories: ['급수호스', '전원선'], result: 'fixed', causes: ['이물질·먼지', '부품 노후'], actions: ['부품 교체', '청소', '작동 시험'],
       actionNote: '배수펌프 안에 동전 걸림. 배수펌프 교체 후 탈수 시험 정상', parts: [{ name: '배수펌프', qty: 1 }],
       memo: '고객께 주머니 확인 안내 부탁', tech, repairDate: t, status: 'done', doneAt: new Date().toISOString() }],
-    [{ name: '오*석', phone4: '6614', model: 'RF-850D 냉장고', symptom: '문이 잘 안 닫히고 성에가 낌', serial: 'RF850D1911B2207', mfg: '2019-11',
+    [{ name: '오*석', phone4: '6614', model: 'RF-850D 냉장고', symptom: '문이 잘 안 닫히고 성에가 낌', serial: 'B207', mfg: '2019-11',
       accessories: ['선반', '달걀 트레이'], result: 'fixed', causes: ['부품 노후'], actions: ['부품 교체', '조정·세팅'],
       actionNote: '냉장·냉동실 도어 패킹 교체, 문 높이 조정', parts: [{ name: '도어 패킹', qty: 2 }, { name: '경첩 커버', qty: 1, custom: true }],
       tech, repairDate: t, status: 'done', doneAt: new Date().toISOString() }],
-    [{ name: '윤*미', phone4: '4402', model: 'MW-23K 전자레인지', symptom: '돌릴 때 불꽃이 튐', serial: 'MW23K1703C0915', mfg: '2017-03',
+    [{ name: '윤*미', phone4: '4402', model: 'MW-23K 전자레인지', symptom: '돌릴 때 불꽃이 튐', serial: 'C915', mfg: '2017-03',
       accessories: ['회전 접시', '회전 링'], result: 'unfixable', causes: ['부품 노후', '기판(PCB) 불량'], actions: ['분해 점검'],
       actionNote: '내부 코팅 손상 및 기판 탄 흔적. 부품 단종으로 수리 불가 안내', parts: [],
       tech, repairDate: y, status: 'done', doneAt: new Date(Date.now() - 864e5).toISOString(),
@@ -1135,8 +1165,11 @@ function renderMore() {
         <div class="seg seg-3">
           ${[['m', '보통'], ['l', '크게'], ['xl', '아주 크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}">${l}</button>`).join('')}
         </div>
-        <label class="label" for="s-tech">담당 기사 이름 <span class="opt">새 기록에 자동으로 들어가요</span></label>
-        <input class="input" id="s-tech" value="${esc(Settings.data.tech)}" placeholder="이름" autocomplete="off">
+        <div class="label">담당 기사 <span class="opt">새 기록에 자동으로 들어가요</span></div>
+        <div class="tech-fixed">${esc(Settings.data.tech) || '-'}</div>
+        ${Settings.data.admin
+          ? `<button class="btn btn-ghost btn-lg btn-block" data-act="tech-change">담당 기사 바꾸기 <small>관리자 · 이전 기록도 함께 바뀌어요</small></button>`
+          : `<p class="hint">바꾸려면 관리자 모드를 켜 주세요.</p>`}
       </section>
       <section class="card">
         <div class="label">모델별 부속품 · 부품</div>
@@ -1156,7 +1189,6 @@ function renderMore() {
       <button class="btn btn-link btn-block" data-act="sample">${state.batches.some(b => b.sample) ? '연습용 예시 새로 넣기' : '연습용 예시 넣기'}</button>
       <p class="ver">AS 수리내역 · 오프라인에서도 쓸 수 있어요</p>
     </div>`;
-  $('#s-tech').addEventListener('change', e => Settings.set('tech', e.target.value.trim()));
 }
 
 // ───────────────────────── 출고 ─────────────────────────
@@ -1419,6 +1451,20 @@ const actions = {
     toast('관리자 모드를 켰어요', 'ok');
     renderMore();
   },
+  'tech-change': async () => {
+    if (!Settings.data.admin) return;
+    const old = Settings.data.tech;
+    const v = normIni(await askText('새 담당 기사 이니셜', { placeholder: '예: KJS', value: old, ok: '다음' }) || '');
+    if (!v || v === old) return;
+    const mine = state.items.filter(it => it.tech === old);
+    if (!await ask(`담당 기사를 <b>${esc(old)}</b> → <b>${esc(v)}</b>(으)로 바꿀까요?`, { ok: '바꾸기', sub: mine.length ? `이전 수리 기록 <b>${mine.length}건</b>의 담당 기사도 함께 바뀌어요.` : '바꿀 이전 기록은 없어요.' })) return;
+    const now = new Date().toISOString();
+    mine.forEach(it => { it.tech = v; it.updatedAt = now; });
+    await DB.items.putMany(mine);
+    Settings.set('tech', v);
+    toast(`${mine.length}건의 담당 기사를 ${v}(으)로 바꿨어요`, 'ok');
+    renderMore();
+  },
   'admin-off': () => { Settings.set('admin', false); toast('관리자 모드를 껐어요'); renderMore(); },
   'go-todo': () => { state.filter = 'all'; state.batch = 'all'; state.query = ''; go('#/todo'); },
   'open-ship': el => go('#/shipitem/' + el.dataset.id),
@@ -1613,7 +1659,7 @@ document.addEventListener('input', e => {
   if (t.dataset.field) {
     let v = t.value;
     if (t.dataset.field === 'serial') {
-      v = v.toUpperCase().replace(/\s+/g, '');
+      v = v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4);
       if (t.value !== v) { const p = t.selectionStart; t.value = v; try { t.setSelectionRange(p, p); } catch {} }
       cur.serial = v;
       renderSerialCheck();
