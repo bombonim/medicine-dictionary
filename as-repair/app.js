@@ -795,15 +795,19 @@ function reportHTML(it, urls = []) {
         ${row('고장 원인', esc((it.causes || []).join(', ')))}
         ${row('수리 내용', [esc((it.actions || []).join(', ')), esc(it.actionNote)].filter(Boolean).join('<br>'))}
         ${row('교체 부품', (it.parts || []).filter(p => p.name).map(p => `${esc(p.name)} × ${p.qty}`).join('<br>'))}
+        ${it.costType ? row('수리비', costName(it)) : ''}
         ${row('수리한 날', korDate(it.repairDate))}
         ${row('담당 기사', esc(it.tech))}
         ${it.memo ? row('메모', esc(it.memo).replace(/\n/g, '<br>')) : ''}
-        ${it.shipped ? row('출고', `${korDate(it.shipDate)}${it.costType ? ` · ${it.costType === 'paid' ? '유상' : '무상'}` : ''}`) : ''}
+        ${it.shipped ? row('출고', korDate(it.shipDate)) : ''}
       </table>
       ${urls.length ? `<div class="report-photos">${urls.map(u => `<img src="${u}" alt="">`).join('')}</div>` : ''}
     </article>`;
 }
 
+const costName = it => (it.costType === 'paid' ? '유상' : it.costType === 'free' ? '무상' : '');
+const costSeg = it => [['free', '무상'], ['paid', '유상']].map(([k, l]) =>
+  `<button class="${it.costType === k ? 'on' : ''}" data-act="cost-pick" data-id="${it.id}" data-k="${k}" aria-pressed="${it.costType === k}">${l}</button>`).join('');
 const fmtWhen = iso => { if (!iso) return ''; const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 async function renderReport(id, isNew) {
@@ -820,9 +824,13 @@ async function renderReport(id, isNew) {
       ${isNew ? `<div class="banner ${hold ? 'warn' : 'good'}">${hold ? '⏳ <b>부품 대기</b>로 저장했어요.<br><small>부품이 오면 “수리 대기 제품”에서 다시 열어 결과를 바꿔 주세요.</small>' : '✓ <b>저장했어요!</b>'}</div>` : ''}
       ${unfinished ? `<div class="banner warn">아직 <b>작성 완료</b>를 누르지 않은 기록이에요.</div>` : ''}
       ${it.status === 'done' && !it.shipped ? (it.happyCall
-          ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}<br><small>출고 탭으로 넘어갔어요.</small></div>
+          ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}${it.costType ? ` · 수리비 <b>${costName(it)}</b>` : ''}<br><small>출고 탭으로 넘어갔어요.</small></div>
              <button class="btn btn-ghost btn-block" data-act="happy-undo" data-id="${it.id}">해피콜 완료 취소</button>`
-          : `<button class="btn btn-happy btn-xl btn-block" data-act="happy" data-id="${it.id}">📞 해피콜 완료<small>누르면 출고로 넘어가요</small></button>`) : ''}
+          : `<section class="card happy-card" id="sec-cost">
+               <div class="label">수리비 <em class="req">필수</em></div>
+               <div class="seg" id="cost-seg">${costSeg(it)}</div>
+               <button class="btn btn-happy btn-xl btn-block" data-act="happy" data-id="${it.id}">📞 해피콜 완료<small>누르면 출고로 넘어가요</small></button>
+             </section>`) : ''}
       ${reportHTML(it, urls)}
       <div class="report-actions no-print">
         <button class="btn btn-primary btn-xl btn-block" data-act="go-todo">수리 대기 제품 →<small>${waiting ? `남은 ${waiting}건 전체 보기` : '남은 제품이 없어요'}</small></button>
@@ -1044,7 +1052,7 @@ async function addSample() {
       accessories: ['급수호스', '전원선'], result: 'fixed', causes: ['이물질·먼지', '부품 노후'], actions: ['부품 교체', '청소', '작동 시험'],
       actionNote: '배수펌프 안에 동전 걸림. 배수펌프 교체 후 탈수 시험 정상', parts: [{ name: '배수펌프', qty: 1 }],
       memo: '고객께 주머니 확인 안내 부탁', tech, repairDate: t, status: 'done', doneAt: new Date().toISOString(),
-      happyCall: true, happyCallAt: new Date().toISOString(), happyCallBy: tech }],
+      happyCall: true, happyCallAt: new Date().toISOString(), happyCallBy: tech, costType: 'paid' }],
     [{ name: '오*석', phone4: '6614', model: 'RF-850D 냉장고', symptom: '문이 잘 안 닫히고 성에가 낌', serial: '2207', mfg: '2019-11',
       accessories: ['선반', '달걀 트레이'], result: 'fixed', causes: ['부품 노후'], actions: ['부품 교체', '조정·세팅'],
       actionNote: '냉장·냉동실 도어 패킹 교체, 문 높이 조정', parts: [{ name: '도어 패킹', qty: 2 }, { name: '경첩 커버', qty: 1, custom: true }],
@@ -1271,6 +1279,7 @@ function renderShip(id) {
           <dt>시리얼</dt><dd>${it.noSerial ? '확인 불가' : esc(it.serial) || '-'}</dd>
           <dt>처리 결과</dt><dd>${res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : '-'}</dd>
           <dt>교체 부품</dt><dd>${parts || '없음'}</dd>
+          <dt>수리비</dt><dd>${costName(it) || '-'}</dd>
           <dt>수리</dt><dd>${korDate(it.repairDate)}${it.tech ? ' · ' + esc(it.tech) : ''}</dd>
         </dl>
       </section>
@@ -1278,24 +1287,14 @@ function renderShip(id) {
         <div class="label">함께 돌려줄 부속품 <span class="opt">빠진 게 없는지 확인하세요</span></div>
         ${(it.accessories || []).length ? `<div class="chips">${it.accessories.map(a => `<span class="chip big static">${esc(a)}</span>`).join('')}</div>` : '<p class="hint">입고 때 체크한 부속품이 없어요.</p>'}
       </section>
-      <section class="card" id="sec-cost">
-        <div class="label">수리비 <em class="req">필수</em></div>
-        <div class="seg" id="cost-seg"></div>
-      </section>
       <a class="btn btn-ghost btn-lg btn-block" href="#/report/${it.id}">📄 수리 내역서 보기</a>
       ${it.shipped ? `<button class="btn btn-ghost btn-block danger-text" data-act="unship" data-id="${it.id}">출고 취소하기</button>` : ''}
     </div>
     ${it.shipped ? '' : `<div class="bottom-bar"><button class="btn btn-primary btn-xl btn-block" data-act="ship" data-id="${it.id}" ${it.happyCall ? '' : 'disabled'}>📦 출고 완료${it.happyCall ? '' : '<small>해피콜 완료 후에 할 수 있어요</small>'}</button></div>`}`;
-  renderShipCost(it);
   if (!it.shipped) {
     document.body.classList.add('with-bottom-bar');
     leaveHook = async () => document.body.classList.remove('with-bottom-bar');
   }
-}
-
-function renderShipCost(it) {
-  $('#cost-seg').innerHTML = [['free', '무상'], ['paid', '유상']].map(([k, l]) =>
-    `<button class="${it.costType === k ? 'on' : ''}" data-act="ship-cost" data-id="${it.id}" data-k="${k}" aria-pressed="${it.costType === k}">${l}</button>`).join('');
 }
 
 // ───────────────────────── 실적 (마이페이지 · 기사별 비교) ─────────────────────────
@@ -1662,17 +1661,24 @@ const actions = {
   'admin-off': () => { Settings.set('admin', false); toast('관리자 모드를 껐어요'); renderMore(); },
   'go-todo': () => { state.filter = 'all'; state.batch = 'all'; state.query = ''; go('#/todo'); },
   'open-ship': el => go('#/shipitem/' + el.dataset.id),
-  'ship-cost': async el => {
+  'cost-pick': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (!it) return;
+    if (!it || it.happyCall) return;
     it.costType = el.dataset.k;
     await saveItem(it);
-    renderShipCost(it);
+    $('#cost-seg').innerHTML = costSeg(it);
   },
   happy: async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
     if (!it || it.status !== 'done') return;
-    if (!await ask('해피콜을 끝냈나요?', { ok: '네, 해피콜 완료', sub: `<b>${esc(it.name)}</b> · ${esc(it.model)}<br>출고 탭으로 넘어가요.` })) return;
+    if (!it.costType) {
+      toast('수리비 무상 · 유상을 먼저 골라 주세요', 'bad');
+      const sec = $('#sec-cost');
+      sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
+      return;
+    }
+    if (!await ask('해피콜을 끝냈나요?', { ok: '네, 해피콜 완료', sub: `<b>${esc(it.name)}</b> · ${esc(it.model)} · 수리비 <b>${costName(it)}</b><br>출고 탭으로 넘어가요.` })) return;
     Object.assign(it, { happyCall: true, happyCallAt: new Date().toISOString(), happyCallBy: Settings.data.tech });
     await saveItem(it);
     toast('📞 해피콜 완료 · 출고로 넘어갔어요', 'ok');
@@ -1690,13 +1696,6 @@ const actions = {
     const it = state.items.find(x => x.id === el.dataset.id);
     if (!it) return;
     if (!it.happyCall) return toast('먼저 수리 완료에서 해피콜 완료를 눌러 주세요', 'bad');
-    if (!it.costType) {
-      toast('수리비 무상 · 유상을 골라 주세요', 'bad');
-      const sec = $('#sec-cost');
-      sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
-      return;
-    }
     Object.assign(it, { shipped: true, shipDate: today(), shippedAt: new Date().toISOString() });
     await saveItem(it);
     toast(`📦 ${it.name || ''} 출고했어요`, 'ok');
