@@ -1103,7 +1103,7 @@ function renderMore() {
           const its = state.items.filter(x => x.batchId === b.id);
           const done = its.filter(x => x.status === 'done').length;
           return `<li><div><b>${esc(b.label)}</b><small>${done} / ${its.length}건 끝남${b.fileName ? ' · ' + esc(b.fileName) : ''}</small></div>
-            <button class="btn btn-small btn-ghost danger-text" data-act="del-batch" data-id="${b.id}">지우기</button></li>`;
+            ${Settings.data.admin ? `<button class="btn btn-small btn-ghost danger-text" data-act="del-batch" data-id="${b.id}">지우기</button>` : ''}</li>`;
         }).join('')}</ul>
       </section>` : ''}
 
@@ -1125,7 +1125,7 @@ function renderMore() {
 
       <h2 class="step plain">설정</h2>
       <section class="card">
-        <div class="label">관리자 모드 <span class="opt">이 기기에서만 · 제품 지우기 버튼이 보여요</span></div>
+        <div class="label">관리자 모드 <span class="opt">이 기기에서만 · 지우기 버튼들이 보여요</span></div>
         ${Settings.data.admin
           ? `<p class="notice">🔓 관리자 모드가 <b>켜져</b> 있어요.</p><button class="btn btn-ghost btn-lg btn-block" data-act="admin-off">관리자 모드 끄기</button>`
           : `<button class="btn btn-ghost btn-lg btn-block" data-act="admin-on">🔒 관리자 모드 켜기</button>`}
@@ -1151,7 +1151,7 @@ function renderMore() {
           <button class="btn btn-ghost btn-lg" data-act="backup">백업 파일 만들기</button>
           <button class="btn btn-ghost btn-lg" data-act="restore">백업 불러오기</button>
         </div>
-        <button class="btn btn-ghost btn-block danger-text" data-act="wipe">모든 기록 지우기</button>
+        ${Settings.data.admin ? `<button class="btn btn-ghost btn-block danger-text" data-act="wipe">모든 기록 지우기 <small>관리자</small></button>` : ''}
       </section>
       <button class="btn btn-link btn-block" data-act="sample">${state.batches.some(b => b.sample) ? '연습용 예시 새로 넣기' : '연습용 예시 넣기'}</button>
       <p class="ver">AS 수리내역 · 오프라인에서도 쓸 수 있어요</p>
@@ -1282,7 +1282,7 @@ function renderModelEdit(name) {
         <p class="hint">“${esc(modelDraft.model)}”로 시작하는 모델명에 모두 쓰여요.</p></section>
       ${box('accessories', '부속품', '입고 때 체크해요 · 예: 리모컨, 전원선')}
       ${box('parts', '교체 부품', '수리 때 골라요 · 예: 배수펌프, 메인보드')}
-      <button class="btn btn-ghost btn-block danger-text" data-act="model-del" id="model-del" ${modelExact(modelDraft.model) ? '' : 'hidden'}>이 모델 지우기</button>
+      <button class="btn btn-ghost btn-block danger-text" data-act="model-del" id="model-del" ${modelExact(modelDraft.model) && Settings.data.admin ? '' : 'hidden'}>이 모델 지우기 <small>관리자</small></button>
     </div>`;
   renderModelLists();
 }
@@ -1295,7 +1295,7 @@ function renderModelLists() {
       : '<p class="hint">아직 없어요.</p>';
   });
   const del = $('#model-del');
-  if (del) del.hidden = !modelExact(modelDraft.model);
+  if (del) del.hidden = !modelExact(modelDraft.model) || !Settings.data.admin;
 }
 
 // ───────────────────────── PDF 다운로드 ─────────────────────────
@@ -1488,6 +1488,7 @@ const actions = {
     renderModelLists();
   },
   'model-del': async () => {
+    if (!Settings.data.admin) return;
     if (!await ask(`“${esc(modelDraft.model)}” 모델을 지울까요?`, { ok: '지우기', danger: true, sub: '이미 쓴 수리 기록은 그대로 남아요.' })) return;
     Settings.data.models = Settings.data.models.filter(m => m !== modelDraft);
     saveModels();
@@ -1573,6 +1574,7 @@ const actions = {
   restore,
   font: el => { Settings.set('fontSize', el.dataset.k); renderMore(); },
   'del-batch': async el => {
+    if (!Settings.data.admin) return;
     const b = batchOf(el.dataset.id);
     const its = state.items.filter(x => x.batchId === b.id);
     const done = its.filter(x => x.status !== 'wait').length;
@@ -1584,6 +1586,7 @@ const actions = {
     renderMore();
   },
   wipe: async () => {
+    if (!Settings.data.admin) return;
     if (!await ask('모든 기록을 지울까요?', { ok: '다 지우기', danger: true, sub: '되돌릴 수 없어요. 먼저 백업 파일을 만들어 두세요.' })) return;
     if (!await ask('정말 지울까요? 한 번 더 확인해요.', { ok: '네, 다 지울게요', danger: true })) return;
     await Promise.all([DB.items.clear(), DB.batches.clear(), DB.photos.clear()]);
