@@ -43,11 +43,18 @@ const STAGES = {
 
 // ───────────────────────── 설정 ─────────────────────────
 const Settings = {
-  data: { tech: '', fontSize: 'l', models: [] },
+  data: { tech: '', fontSize: 'm', models: [] },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem('as-settings') || '{}')); } catch {}
     delete this.data.center;
     if (!Array.isArray(this.data.models)) this.data.models = [];
+    // 글씨 크기 5단계로 바꾸면서 예전 값을 한 단계씩 작게 옮김 (예전 '크게'가 기본이라 너무 컸음)
+    if (this.data.fsVer !== 2) {
+      this.data.fontSize = { m: 's', l: 'm', xl: 'l' }[this.data.fontSize] || 'm';
+      this.data.fsVer = 2;
+      localStorage.setItem('as-settings', JSON.stringify(this.data));
+    }
+    if (!['xs', 's', 'm', 'l', 'xl'].includes(this.data.fontSize)) this.data.fontSize = 'm';
     document.documentElement.dataset.fs = this.data.fontSize;
   },
   set(k, v) {
@@ -1181,8 +1188,8 @@ function renderMore() {
       </section>
       <section class="card">
         <div class="label">글자 크기</div>
-        <div class="seg seg-3">
-          ${[['m', '보통'], ['l', '크게'], ['xl', '아주 크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}">${l}</button>`).join('')}
+        <div class="seg seg-5">
+          ${[['xs', '아주<br>작게'], ['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '아주<br>크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}" aria-pressed="${fs === k}">${l}</button>`).join('')}
         </div>
         <div class="label">담당 기사 <span class="opt">새 기록에 자동으로 들어가요</span></div>
         <div class="tech-fixed">${esc(Settings.data.tech) || '-'}</div>
