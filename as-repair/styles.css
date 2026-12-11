@@ -486,3 +486,8 @@ details.card[open] summary::before { content: "▾ "; }
 .multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .9rem; margin-top: .5rem; }
 .multiple-head { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; }
 .multiple-head small { color: var(--ink-2); font-size: .8rem; }
+
+/* ── 해피콜 ── */
+.btn-happy { background: var(--good); color: #fff; margin-bottom: .9rem; }
+.btn:disabled small { display: block; }
+.btn:disabled { opacity: .5; }
