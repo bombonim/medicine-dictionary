@@ -38,7 +38,7 @@ const STAGES = {
   new: { label: '새로 들어옴', tone: 'info' },
   progress: { label: '작성 중', tone: 'accent' },
   hold: { label: '부품 대기', tone: 'warn' },
-  done: { label: '수리 끝남', tone: 'good' },
+  done: { label: '수리 완료', tone: 'good' },
 };
 
 // ───────────────────────── 설정 ─────────────────────────
@@ -78,6 +78,7 @@ const state = {
   batches: [],
   query: '',
   filter: 'all',   // 수리 대기 제품 화면: all | new | progress | hold
+  doneDate: null,  // 수리 완료 화면에서 고른 날짜
   batch: 'all',
   pendingImport: null,
 };
@@ -361,7 +362,7 @@ function matches(it, q) {
 }
 
 function renderList(kind) {
-  setTitle(kind === 'done' ? '수리 끝난 제품' : '수리 대기 제품');
+  setTitle(kind === 'done' ? '수리 완료' : '수리 대기 제품');
   const main = $('#view');
   const batches = [...state.batches].sort((a, b) => b.importedAt.localeCompare(a.importedAt));
   if (!state.items.length) {
@@ -377,14 +378,20 @@ function renderList(kind) {
     return;
   }
   if (state.batch !== 'all' && !batchOf(state.batch)) state.batch = 'all';
+  // 수리 완료: 수리한 날짜를 하나 골라서 그날 것만 보여줌
+  const doneDates = kind === 'done' ? doneDateList() : [];
+  if (kind === 'done' && !doneDates.some(d => d.date === state.doneDate)) state.doneDate = doneDates[0]?.date ?? '';
   main.innerHTML = `
     <div class="list-tools">
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="이름 · 전화 4자리 · 모델" value="${esc(state.query)}" autocomplete="off" enterkeyhint="search">
+        <input id="q" type="search" placeholder="이름 · 연락처 · 모델" value="${esc(state.query)}" autocomplete="off" enterkeyhint="search">
         <button class="search-clear" data-act="clear-q" aria-label="지우기" ${state.query ? '' : 'hidden'}>✕</button>
       </div>
-      ${batches.length > 1 ? `
+      ${kind === 'done' ? (doneDates.length ? `
+        <select id="date-sel" class="select" aria-label="수리한 날짜">
+          ${doneDates.map(d => `<option value="${d.date}" ${state.doneDate === d.date ? 'selected' : ''}>${d.date ? korDate(d.date) : '날짜 없음'} (${d.n}건)</option>`).join('')}
+        </select>` : '') : batches.length > 1 ? `
         <select id="batch-sel" class="select" aria-label="입고 묶음">
           <option value="all">모든 입고 (${batches.length}개 묶음)</option>
           ${batches.map(b => `<option value="${b.id}" ${state.batch === b.id ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
@@ -397,12 +404,20 @@ function renderList(kind) {
   q.addEventListener('input', () => { state.query = q.value; $('[data-act=clear-q]').hidden = !q.value; renderCards(kind); });
   const bs = $('#batch-sel');
   if (bs) bs.addEventListener('change', () => { state.batch = bs.value; renderCards(kind); });
+  const ds = $('#date-sel');
+  if (ds) ds.addEventListener('change', () => { state.doneDate = ds.value; renderCards(kind); });
   renderCards(kind);
 }
 
+function doneDateList() {
+  const m = new Map();
+  state.items.forEach(it => { if (it.status === 'done') m.set(it.repairDate || '', (m.get(it.repairDate || '') || 0) + 1); });
+  return [...m].map(([date, n]) => ({ date, n })).sort((a, b) => b.date.localeCompare(a.date));
+}
+
 function renderCards(kind) {
-  const base = state.items.filter(it => (kind === 'done' ? it.status === 'done' : it.status !== 'done'))
-    .filter(it => state.batch === 'all' || it.batchId === state.batch)
+  const base = state.items.filter(it => (kind === 'done' ? it.status === 'done' && (it.repairDate || '') === state.doneDate : it.status !== 'done'))
+    .filter(it => kind === 'done' || state.batch === 'all' || it.batchId === state.batch)
     .filter(it => matches(it, state.query.trim()));
   if (kind === 'todo') {
     const cnt = { all: base.length, new: 0, progress: 0, hold: 0 };
@@ -419,18 +434,8 @@ function renderCards(kind) {
     el.innerHTML = `<div class="empty">${state.query ? `“${esc(state.query)}”에 맞는 제품이 없어요.` : kind === 'done' ? '아직 수리를 끝낸 제품이 없어요.' : '수리 대기 제품이 없어요. 👍'}</div>`;
     return;
   }
-  if (kind === 'done') {
-    // 수리한 날짜별로 묶어서 보여줌
-    let html = '', last = null;
-    list.forEach(it => {
-      const d = it.repairDate || '';
-      if (d !== last) { html += `<h3 class="group-title">${d ? korDate(d) : '날짜 없음'}</h3>`; last = d; }
-      html += itemCard(it);
-    });
-    el.innerHTML = html;
-  } else {
-    el.innerHTML = list.map(it => itemCard(it)).join('');
-  }
+  el.innerHTML = (kind === 'done' ? `<h3 class="group-title">${state.doneDate ? korDate(state.doneDate) : '날짜 없음'} 수리 완료 <b>${list.length}</b>건</h3>` : '')
+    + list.map(it => itemCard(it)).join('');
 }
 
 // ───────────────────────── 수리 기록 작성 ─────────────────────────
@@ -473,7 +478,7 @@ function renderItem(id) {
         <div class="cust-head">
           <div>
             <div class="cust-name">${esc(cur.name) || '이름 없음'}</div>
-            ${cur.phone4 ? `<div class="cust-phone">☎ 전화 가운데 <b>${esc(cur.phone4)}</b></div>` : ''}
+            ${cur.phone4 ? `<div class="cust-phone">☎ 연락처 <b>${esc(cur.phone4)}</b></div>` : ''}
           </div>
           <a class="btn btn-small btn-ghost" href="#/edit/${cur.id}">접수 정보 고치기</a>
         </div>
@@ -843,7 +848,7 @@ function renderAddForm(id) {
       <section class="card">
         <label class="label" for="a-name">고객 이름</label>
         <input class="input" id="a-name" value="${esc(it?.name)}" placeholder="예: 홍*동">
-        <label class="label" for="a-phone">전화번호 가운데 4자리</label>
+        <label class="label" for="a-phone">연락처</label>
         <input class="input" id="a-phone" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="${esc(it?.phone4)}" placeholder="예: 1234">
         <label class="label" for="a-model">모델명 <em class="req">필수</em></label>
         <input class="input" id="a-model" value="${esc(it?.model)}" placeholder="예: WM-1234" autocapitalize="characters">
@@ -1195,7 +1200,7 @@ function renderShipList() {
     <div class="list-tools">
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="이름 · 전화 4자리 · 모델" value="${esc(state.query)}" autocomplete="off" enterkeyhint="search">
+        <input id="q" type="search" placeholder="이름 · 연락처 · 모델" value="${esc(state.query)}" autocomplete="off" enterkeyhint="search">
         <button class="search-clear" data-act="clear-q" aria-label="지우기" ${state.query ? '' : 'hidden'}>✕</button>
       </div>
     </div>
@@ -1234,7 +1239,7 @@ function renderShip(id) {
         <div class="cust-head">
           <div>
             <div class="cust-name">${esc(it.name) || '이름 없음'}</div>
-            ${it.phone4 ? `<div class="cust-phone">☎ 전화 가운데 <b>${esc(it.phone4)}</b></div>` : ''}
+            ${it.phone4 ? `<div class="cust-phone">☎ 연락처 <b>${esc(it.phone4)}</b></div>` : ''}
           </div>
         </div>
         <dl class="kv">
