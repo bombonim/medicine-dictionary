@@ -74,7 +74,7 @@ body.with-bottom-bar main { padding-bottom: calc(7rem + var(--safe-b)); }
 /* ── 아래 탭 ── */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--surface); border-top: 1px solid var(--line);
   padding-bottom: var(--safe-b);
   box-shadow: 0 -4px 16px rgba(0, 0, 0, .06);
@@ -214,7 +214,7 @@ input[type="date"].input { min-width: 0; }
 .chip.add { border-style: dashed; color: var(--accent); border-color: var(--accent); }
 
 /* 부품 */
-.part-row { display: grid; grid-template-columns: 1fr auto auto; gap: .45rem; align-items: center; margin-bottom: .55rem; }
+.part-row { display: grid; grid-template-columns: 1fr auto; gap: .45rem; align-items: center; margin-bottom: .55rem; }
 .stepper { display: flex; align-items: center; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; height: var(--tap); }
 .stepper button { width: 2.8rem; height: 100%; font-size: 1.4rem; font-weight: 800; background: var(--bg); }
 .stepper b { min-width: 2.2rem; text-align: center; font-size: 1.15rem; }
@@ -404,3 +404,39 @@ details.card[open] summary::before { content: "▾ "; }
   .report:last-child { break-after: auto; }
   .badge { border: 1px solid currentColor; }
 }
+
+/* ── 탭 4개 ── */
+.tabbar a span { text-align: center; line-height: 1.15; }
+.tabbar a[data-tab="ship"] .count { background: var(--accent); }
+
+/* ── 긴급 ── */
+.badges { display: inline-flex; gap: .3rem; flex-wrap: wrap; }
+.tone-urgent.badge { background: var(--bad); color: #fff; }
+.item-card.urgent { border: 2px solid var(--bad); border-left: 7px solid var(--bad); background: var(--bad-soft); }
+.item-card.urgent .name { color: var(--bad); }
+.banner.bad { background: var(--bad-soft); color: var(--bad); border: 2px solid var(--bad); }
+.urgent-btn {
+  display: flex; align-items: center; gap: .9rem; width: 100%; text-align: left;
+  min-height: 4.2rem; padding: .7rem 1.1rem; margin-bottom: .9rem;
+  border: 3px solid var(--bad); border-radius: var(--radius); background: #fff; color: var(--bad);
+}
+.urgent-btn b { display: block; font-size: 1.3rem; }
+.urgent-btn small { display: block; font-size: .9rem; color: var(--ink-2); font-weight: 600; }
+.urgent-box { flex: none; width: 2rem; height: 2rem; border: 3px solid var(--bad); border-radius: 8px; display: grid; place-items: center; }
+.urgent-btn.on { background: var(--bad); color: #fff; }
+.urgent-btn.on small { color: #fff; }
+.urgent-btn.on .urgent-box { border-color: #fff; background: #fff; }
+.urgent-btn.on .urgent-box::after { content: "✓"; color: var(--bad); font-weight: 900; font-size: 1.3rem; }
+
+/* ── 부품 · 모델 ── */
+#chips-parts { margin-bottom: .7rem; }
+.part-name { font-weight: 800; font-size: 1.1rem; padding: 0 .3rem; }
+.chip.static { cursor: default; background: var(--bg); }
+.chip.tag { padding-right: .35rem; }
+.chip.tag button { width: 2.2rem; height: 2.2rem; border-radius: 999px; background: var(--bad-soft); color: var(--bad); font-weight: 800; }
+.model-title { font-size: 1.4rem; font-weight: 800; color: var(--accent); }
+.group-title b { color: var(--ink); }
+
+/* ── PDF 만들 때 화면 밖에서 그림 ── */
+.pdf-stage { position: fixed; left: -10000px; top: 0; width: 760px; background: #fff; }
+.pdf-stage .report { border: 0; margin: 0; padding: 28px; }

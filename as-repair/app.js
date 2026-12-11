@@ -43,9 +43,11 @@ const STAGES = {
 
 // ───────────────────────── 설정 ─────────────────────────
 const Settings = {
-  data: { tech: '', center: '', fontSize: 'l' },
+  data: { tech: '', fontSize: 'l', models: [] },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem('as-settings') || '{}')); } catch {}
+    delete this.data.center;
+    if (!Array.isArray(this.data.models)) this.data.models = [];
     document.documentElement.dataset.fs = this.data.fontSize;
   },
   set(k, v) {
@@ -55,19 +57,34 @@ const Settings = {
   },
 };
 
+// 모델별 부속품·부품 목록 (설정에서 등록)
+const modelKey = s => String(s || '').toUpperCase().replace(/[^0-9A-Z가-힣]/g, '');
+function modelExact(name) { const k = modelKey(name); return k ? Settings.data.models.find(m => modelKey(m.model) === k) || null : null; }
+function modelInfo(model) {
+  const k = modelKey(model);
+  if (!k) return null;
+  const exact = modelExact(model);
+  if (exact) return exact;
+  // "WM-T21A 세탁기"처럼 모델명 뒤에 글이 더 붙어 있어도 같은 모델로 봄
+  return Settings.data.models.filter(m => { const mk = modelKey(m.model); return mk.length >= 3 && k.startsWith(mk); })
+    .sort((a, b) => modelKey(b.model).length - modelKey(a.model).length)[0] || null;
+}
+const saveModels = () => Settings.set('models', Settings.data.models);
+const modelLink = model => `#/model/${encodeURIComponent((modelInfo(model) || { model }).model)}`;
+
 // ───────────────────────── 상태 ─────────────────────────
 const state = {
   items: [],
   batches: [],
   query: '',
-  filter: 'all',   // 수리할 제품 화면: all | new | progress | hold
+  filter: 'all',   // 수리 대기 제품 화면: all | new | progress | hold
   batch: 'all',
   pendingImport: null,
 };
 
 function touched(it) {
   return !!(it.serial || it.noSerial || it.mfg || it.result || it.causes?.length || it.actions?.length || it.actionNote ||
-    it.parts?.length || it.memo || it.photos?.length || it.costType);
+    it.parts?.length || it.memo || it.photos?.length || it.accessories?.length);
 }
 function stage(it) {
   if (it.status === 'done') return 'done';
@@ -80,11 +97,12 @@ function blankItem(fields) {
   const now = new Date().toISOString();
   return {
     id: uid(), batchId: '', seq: 0,
-    name: '', phone4: '', model: '', symptom: '', extra: {},
-    serial: '', noSerial: false, mfg: '',
+    name: '', phone4: '', model: '', symptom: '', extra: {}, urgent: false,
+    serial: '', noSerial: false, mfg: '', accessories: [],
     result: '', causes: [], actions: [], actionNote: '', parts: [], costType: '', cost: 0,
     memo: '', tech: '', repairDate: '', photos: [],
     status: 'wait', createdAt: now, updatedAt: now, doneAt: '',
+    shipped: false, shipDate: '', shippedAt: '',
     ...fields,
   };
 }
@@ -101,13 +119,17 @@ function sortItems(list) {
   const bOrder = new Map(state.batches.map(b => [b.id, b.importedAt]));
   return list.sort((a, b) => (bOrder.get(a.batchId) || '').localeCompare(bOrder.get(b.batchId) || '') || a.seq - b.seq);
 }
-function todoItems() { return sortItems(state.items.filter(it => it.status !== 'done')); }
+// 긴급 건은 맨 위로 (sort는 순서를 유지하므로 나머지 순서는 그대로)
+const urgentFirst = list => list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
+const shipWaiting = () => state.items.filter(it => it.status === 'done' && !it.shipped);
+const stageLabel = it => (it.shipped ? '출고 완료' : STAGES[stage(it)].label);
 
 function updateCounts() {
   const todo = state.items.filter(it => it.status !== 'done').length;
   const done = state.items.length - todo;
   $('#cnt-todo').textContent = todo || '';
   $('#cnt-done').textContent = done || '';
+  $('#cnt-ship').textContent = shipWaiting().length || '';
 }
 
 // ───────────────────────── 화면 공통 ─────────────────────────
@@ -203,7 +225,7 @@ function pickFile(id) {
 }
 
 // ───────────────────────── 라우터 ─────────────────────────
-// #/todo  #/done  #/more  #/item/ID  #/report/ID  #/import  #/add  #/edit/ID  #/print/날짜
+// #/todo  #/done  #/ship  #/more  #/item/ID  #/report/ID  #/shipitem/ID  #/import  #/add  #/edit/ID  #/print/날짜  #/models  #/model/모델명
 let leaveHook = null;
 let prevHash = '', curHash = '';
 function go(hash) { location.hash = hash; }
@@ -220,7 +242,7 @@ async function route() {
   const main = $('#view');
   main.scrollTop = 0;
   window.scrollTo(0, 0);
-  const tab = ['todo', 'done', 'more'].includes(page) ? page : null;
+  const tab = ['todo', 'done', 'ship', 'more'].includes(page) ? page : null;
   $('#tabbar').hidden = !tab;
   $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.toggle('with-tabbar', !!tab);
@@ -229,6 +251,10 @@ async function route() {
     switch (page) {
       case 'done': return renderList('done');
       case 'more': return renderMore();
+      case 'ship': return renderShipList();
+      case 'shipitem': return renderShip(id);
+      case 'models': return renderModels();
+      case 'model': return renderModelEdit(decodeURIComponent(id || ''));
       case 'item': return renderItem(id);
       case 'report': return renderReport(id, params.get('new'));
       case 'import': return renderImport();
@@ -253,17 +279,22 @@ function setBack(target, label = '목록') {
 function setTitle(t) { $('#title').textContent = t; document.title = t + ' · AS 수리내역'; }
 
 // ───────────────────────── 목록 ─────────────────────────
-function itemCard(it) {
+function itemCard(it, act = 'open') {
   const st = stage(it);
   const b = batchOf(it.batchId);
   const res = resultOf(it.result);
-  const badge = st === 'done' && res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : `<span class="badge tone-${STAGES[st].tone}">${STAGES[st].label}</span>`;
-  const meta = st === 'done'
-    ? `<span>${shortDate(it.repairDate)} 수리${it.tech ? ' · ' + esc(it.tech) : ''}</span>`
-    : `<span>${b ? esc(b.label) : ''}${it.seq ? ` · ${it.seq}번` : ''}</span>`;
+  const urgent = it.urgent && !it.shipped;
+  const badge = (urgent ? `<span class="badge tone-urgent">🚨 긴급</span>` : '')
+    + (st === 'done' && res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : `<span class="badge tone-${STAGES[st].tone}">${STAGES[st].label}</span>`)
+    + (it.shipped ? `<span class="badge tone-gray">📦 출고</span>` : '');
+  const meta = it.shipped
+    ? `<span>${shortDate(it.shipDate)} 출고${it.costType ? ' · ' + (it.costType === 'paid' ? '유상' : '무상') : ''}</span>`
+    : st === 'done'
+      ? `<span>${shortDate(it.repairDate)} 수리${it.tech ? ' · ' + esc(it.tech) : ''}</span>`
+      : `<span>${b ? esc(b.label) : ''}${it.seq ? ` · ${it.seq}번` : ''}</span>`;
   return `
-    <button class="card item-card st-${st}" data-act="open" data-id="${it.id}">
-      <div class="card-top">${badge}${meta}</div>
+    <button class="card item-card st-${st}${urgent ? ' urgent' : ''}" data-act="${act}" data-id="${it.id}">
+      <div class="card-top"><span class="badges">${badge}</span>${meta}</div>
       <div class="cust">
         <b class="name">${esc(it.name) || '이름 없음'}</b>
         ${it.phone4 ? `<span class="phone">☎ <b>${esc(it.phone4)}</b></span>` : ''}
@@ -287,7 +318,7 @@ function matches(it, q) {
 }
 
 function renderList(kind) {
-  setTitle(kind === 'done' ? '수리 끝난 제품' : '수리할 제품');
+  setTitle(kind === 'done' ? '수리 끝난 제품' : '수리 대기 제품');
   const main = $('#view');
   const batches = [...state.batches].sort((a, b) => b.importedAt.localeCompare(a.importedAt));
   if (!state.items.length) {
@@ -339,10 +370,10 @@ function renderCards(kind) {
   let list = kind === 'todo' && state.filter !== 'all' ? base.filter(it => stage(it) === state.filter) : base;
   list = kind === 'done'
     ? list.sort((a, b) => (b.repairDate || '').localeCompare(a.repairDate || '') || (b.doneAt || '').localeCompare(a.doneAt || ''))
-    : sortItems(list);
+    : urgentFirst(sortItems(list));
   const el = $('#cards');
   if (!list.length) {
-    el.innerHTML = `<div class="empty">${state.query ? `“${esc(state.query)}”에 맞는 제품이 없어요.` : kind === 'done' ? '아직 수리를 끝낸 제품이 없어요.' : '수리할 제품이 없어요. 👍'}</div>`;
+    el.innerHTML = `<div class="empty">${state.query ? `“${esc(state.query)}”에 맞는 제품이 없어요.` : kind === 'done' ? '아직 수리를 끝낸 제품이 없어요.' : '수리 대기 제품이 없어요. 👍'}</div>`;
     return;
   }
   if (kind === 'done') {
@@ -394,6 +425,7 @@ function renderItem(id) {
   const extras = Object.entries(cur.extra || {});
   $('#view').innerHTML = `
     <div class="page item-page">
+      ${cur.urgent ? `<div class="banner bad">🚨 <b>긴급</b> 건이에요. 먼저 수리해 주세요.</div>` : ''}
       <section class="card cust-card">
         <div class="cust-head">
           <div>
@@ -424,6 +456,10 @@ function renderItem(id) {
         <p class="hint">스티커의 <b>제조년월 · MFG · DATE</b></p>
         <button class="picker-btn" data-act="pick-mfg" id="mfg-btn"></button>
       </section>
+      <section class="card" id="sec-acc">
+        <div class="label">함께 들어온 부속품 <span class="opt">여러 개 골라도 돼요</span></div>
+        <div class="chips" id="chips-acc"></div>
+      </section>
 
       <h2 class="step"><span>2</span>점검 결과</h2>
       <section class="card" id="sec-result">
@@ -440,15 +476,10 @@ function renderItem(id) {
         <textarea class="input" data-field="actionNote" rows="3" placeholder="자세한 내용 (예: 배수 펌프 교체 후 탈수 시험 정상)">${esc(cur.actionNote)}</textarea>
       </section>
       <section class="card" id="sec-parts">
-        <div class="label">교체한 부품 <span class="opt">없으면 비워 두세요</span></div>
+        <div class="label">교체한 부품 <span class="opt">눌러서 고르기 · 없으면 비워 두세요</span></div>
+        <div class="chips" id="chips-parts"></div>
         <div id="parts"></div>
         <button class="btn btn-ghost btn-block" data-act="add-part">＋ 부품 추가</button>
-        <datalist id="part-names"></datalist>
-      </section>
-      <section class="card" id="sec-cost">
-        <div class="label">수리비</div>
-        <div class="seg" id="cost-seg"></div>
-        <div class="money" id="cost-wrap"></div>
       </section>
       <section class="card" id="sec-photos">
         <div class="label">사진 <span class="opt">필요할 때만 · 최대 6장</span></div>
@@ -481,8 +512,8 @@ function renderItem(id) {
   leaveHook = async () => { document.body.classList.remove('with-bottom-bar'); await prevLeave(); };
 
   $('#f-noserial').addEventListener('change', e => { cur.noSerial = e.target.checked; renderSerialCheck(); touch(); });
-  renderSerialCheck(); renderMfg(); renderResults(); renderChips('causes'); renderChips('actions');
-  renderParts(); renderCost(); renderPhotos();
+  renderSerialCheck(); renderMfg(); renderAcc(); renderResults(); renderChips('causes'); renderChips('actions');
+  renderParts(); renderPhotos();
 }
 
 function renderSerialCheck() {
@@ -558,6 +589,15 @@ async function pickMfg() {
   if (v) { cur.mfg = v; renderMfg(); touch(); }
 }
 
+function renderAcc() {
+  const info = modelInfo(cur.model);
+  const list = [...new Set([...(info?.accessories || []), ...cur.accessories])];
+  $('#chips-acc').innerHTML = (list.length
+    ? list.map(v => `<button class="chip big ${cur.accessories.includes(v) ? 'on' : ''}" data-act="acc" data-v="${esc(v)}" aria-pressed="${cur.accessories.includes(v)}">${esc(v)}</button>`).join('')
+    : `<p class="hint">이 모델은 아직 부속품 목록이 없어요.</p>`)
+    + `<a class="chip big add" href="${modelLink(cur.model)}">⚙ ${info ? '부속품 목록 고치기' : '설정에서 부속품 등록'}</a>`;
+}
+
 function renderResults() {
   $('#results').innerHTML = RESULTS.map(r => `
     <button class="result tone-${r.tone} ${cur.result === r.key ? 'on' : ''}" data-act="result" data-k="${r.key}" aria-pressed="${cur.result === r.key}">
@@ -589,38 +629,23 @@ function renderChips(field) {
     + `<button class="chip big add" data-act="chip-add" data-field="${field}">＋ 직접 쓰기</button>`;
 }
 
+// 교체 부품: 설정에서 모델별로 등록한 것만 고르고, 없는 건 [+ 부품 추가]로 직접 입력
 function renderParts() {
-  const names = new Map();
-  state.items.forEach(it => (it.parts || []).forEach(p => {
-    if (!p.name) return;
-    names.set(p.name, (names.get(p.name) || 0) + (it.model === cur.model ? 10 : 1));
-  }));
-  $('#part-names').innerHTML = [...names].sort((a, b) => b[1] - a[1]).map(([n]) => `<option value="${esc(n)}">`).join('');
+  const info = modelInfo(cur.model);
+  const reg = info?.parts || [];
+  const chosen = new Set(cur.parts.filter(p => !p.custom).map(p => p.name));
+  $('#chips-parts').innerHTML = reg.length
+    ? reg.map(n => `<button class="chip big ${chosen.has(n) ? 'on' : ''}" data-act="part-pick" data-v="${esc(n)}" aria-pressed="${chosen.has(n)}">${esc(n)}</button>`).join('')
+    : `<p class="hint">이 모델은 등록된 부품이 없어요. <a href="${modelLink(cur.model)}">설정에서 부품 등록하기</a></p>`;
   $('#parts').innerHTML = cur.parts.map((p, i) => `
     <div class="part-row">
-      <input class="input" list="part-names" data-part="${i}" value="${esc(p.name)}" placeholder="부품 이름" autocomplete="off">
+      ${p.custom ? `<input class="input" data-part="${i}" value="${esc(p.name)}" placeholder="부품 이름 입력" autocomplete="off">` : `<div class="part-name">${esc(p.name)}</div>`}
       <div class="stepper">
-        <button data-act="qty" data-i="${i}" data-d="-1" aria-label="수량 줄이기">−</button>
+        <button data-act="qty" data-i="${i}" data-d="-1" aria-label="${p.qty > 1 ? '수량 줄이기' : '부품 지우기'}">${p.qty > 1 ? '−' : '🗑'}</button>
         <b>${p.qty}</b>
         <button data-act="qty" data-i="${i}" data-d="1" aria-label="수량 늘리기">＋</button>
       </div>
-      <button class="icon-del" data-act="del-part" data-i="${i}" aria-label="부품 지우기">✕</button>
     </div>`).join('');
-}
-
-function renderCost() {
-  $('#cost-seg').innerHTML = [['free', '무상'], ['paid', '유상']].map(([k, l]) =>
-    `<button class="${cur.costType === k ? 'on' : ''}" data-act="cost-type" data-k="${k}">${l}</button>`).join('');
-  $('#cost-wrap').innerHTML = cur.costType === 'paid' ? `
-    <input class="input" id="f-cost" inputmode="numeric" pattern="[0-9]*" value="${cur.cost ? won(cur.cost) : ''}" placeholder="금액" autocomplete="off">
-    <span>원</span>` : '';
-  const f = $('#f-cost');
-  if (f) f.addEventListener('input', () => {
-    const n = Number(f.value.replace(/\D/g, '')) || 0;
-    cur.cost = n;
-    f.value = n ? won(n) : '';
-    touch();
-  });
 }
 
 const photoURLs = new Map();
@@ -668,7 +693,6 @@ function missingFields(it) {
   if (!it.mfg) miss.push(['sec-mfg', '제조년월']);
   if (!it.result) miss.push(['sec-result', '처리 결과']);
   if (it.result === 'fixed' && !it.actions.length && !it.actionNote.trim()) miss.push(['sec-actions', '수리 내용']);
-  if (it.costType === 'paid' && !it.cost) miss.push(['sec-cost', '수리비 금액']);
   return miss;
 }
 
@@ -706,7 +730,6 @@ function reportHTML(it, urls = []) {
     <article class="report">
       <header class="report-head">
         <h2>수리 내역서</h2>
-        ${Settings.data.center ? `<div class="center">${esc(Settings.data.center)}</div>` : ''}
       </header>
       <h3>접수 정보</h3>
       <table class="rt">
@@ -715,6 +738,7 @@ function reportHTML(it, urls = []) {
         ${row('모델명', esc(it.model), 'strong')}
         ${row('시리얼 번호', it.noSerial ? '확인 불가' : esc(it.serial), 'mono strong')}
         ${row('제조년월', mfg)}
+        ${row('입고 부속품', esc((it.accessories || []).join(', ')))}
         ${row('접수 증상', esc(it.symptom))}
         ${extras.map(([k, v]) => row(esc(k), esc(v))).join('')}
         ${b ? row('입고', esc(b.label)) : ''}
@@ -725,21 +749,14 @@ function reportHTML(it, urls = []) {
         ${row('고장 원인', esc((it.causes || []).join(', ')))}
         ${row('수리 내용', [esc((it.actions || []).join(', ')), esc(it.actionNote)].filter(Boolean).join('<br>'))}
         ${row('교체 부품', (it.parts || []).filter(p => p.name).map(p => `${esc(p.name)} × ${p.qty}`).join('<br>'))}
-        ${row('수리비', it.costType === 'free' ? '무상' : it.costType === 'paid' ? `${won(it.cost)}원 (유상)` : '')}
         ${row('수리한 날', korDate(it.repairDate))}
         ${row('담당 기사', esc(it.tech))}
         ${it.memo ? row('메모', esc(it.memo).replace(/\n/g, '<br>')) : ''}
+        ${it.shipped ? row('출고', `${korDate(it.shipDate)}${it.costType ? ` · ${it.costType === 'paid' ? '유상' : '무상'}` : ''}`) : ''}
       </table>
       ${urls.length ? `<div class="report-photos">${urls.map(u => `<img src="${u}" alt="">`).join('')}</div>` : ''}
       <footer class="sign">담당 기사 <span>${esc(it.tech)}</span> (서명)</footer>
     </article>`;
-}
-
-function nextTodo(afterId) {
-  const list = todoItems().filter(x => x.status !== 'hold');
-  const cur = state.items.find(x => x.id === afterId);
-  const sameBatch = list.filter(x => x.id !== afterId && cur && x.batchId === cur.batchId);
-  return sameBatch.find(x => x.seq > (cur?.seq || 0)) || sameBatch[0] || list.find(x => x.id !== afterId);
 }
 
 async function renderReport(id, isNew) {
@@ -748,21 +765,20 @@ async function renderReport(id, isNew) {
   setTitle('수리 내역서');
   setBack(it.status === 'done' ? '#/done' : '#/todo');
   const urls = await Promise.all((it.photos || []).map(photoURL));
-  const next = nextTodo(id);
+  const waiting = state.items.filter(x => x.status !== 'done').length;
   const hold = it.status === 'hold';
   const unfinished = it.status === 'wait';
   $('#view').innerHTML = `
     <div class="page">
-      ${isNew ? `<div class="banner ${hold ? 'warn' : 'good'}">${hold ? '⏳ <b>부품 대기</b>로 저장했어요.<br><small>부품이 오면 “수리할 제품”에서 다시 열어 결과를 바꿔 주세요.</small>' : '✓ <b>저장했어요!</b>'}</div>` : ''}
+      ${isNew ? `<div class="banner ${hold ? 'warn' : 'good'}">${hold ? '⏳ <b>부품 대기</b>로 저장했어요.<br><small>부품이 오면 “수리 대기 제품”에서 다시 열어 결과를 바꿔 주세요.</small>' : '✓ <b>저장했어요!</b>'}</div>` : ''}
       ${unfinished ? `<div class="banner warn">아직 <b>작성 완료</b>를 누르지 않은 기록이에요.</div>` : ''}
       ${reportHTML(it, urls)}
       <div class="report-actions no-print">
-        ${next ? `<button class="btn btn-primary btn-xl btn-block" data-act="open" data-id="${next.id}">다음 제품 수리하기 →<small>${esc(next.name)} · ${esc(next.model)}</small></button>` : ''}
+        <button class="btn btn-primary btn-xl btn-block" data-act="go-todo">수리 대기 제품 →<small>${waiting ? `남은 ${waiting}건 전체 보기` : '남은 제품이 없어요'}</small></button>
         <div class="row2">
-          <button class="btn btn-ghost btn-lg" data-act="print">🖨 인쇄 · PDF</button>
+          <button class="btn btn-ghost btn-lg" data-act="pdf" data-id="${it.id}">📄 PDF 다운로드</button>
           <a class="btn btn-ghost btn-lg" href="#/item/${it.id}">✏ 수정하기</a>
         </div>
-        ${!next ? `<a class="btn btn-ghost btn-lg btn-block" href="#/todo">목록으로</a>` : ''}
       </div>
     </div>`;
 }
@@ -771,7 +787,7 @@ function renderPrintMany(date) {
   date = date || today();
   const list = state.items.filter(it => it.status !== 'wait' && it.repairDate === date)
     .sort((a, b) => (a.doneAt || '').localeCompare(b.doneAt || ''));
-  setTitle('내역서 모아 인쇄');
+  setTitle('내역서 모아 PDF');
   setBack('#/more', '돌아가기');
   $('#view').innerHTML = `
     <div class="page">
@@ -779,7 +795,7 @@ function renderPrintMany(date) {
         <label class="label" for="print-date">수리한 날</label>
         <input id="print-date" class="input" type="date" value="${date}">
         <p class="hint">${korDate(date)}에 작성한 내역서 <b>${list.length}장</b></p>
-        ${list.length ? `<button class="btn btn-primary btn-xl btn-block" data-act="print">🖨 ${list.length}장 인쇄 · PDF</button>` : ''}
+        ${list.length ? `<button class="btn btn-primary btn-xl btn-block" data-act="pdf-many" data-date="${date}">📄 ${list.length}장 PDF 다운로드</button>` : ''}
       </div>
       <div id="print-list"></div>
     </div>`;
@@ -796,6 +812,9 @@ function renderAddForm(id) {
   setBack(it ? `#/item/${id}` : '#/todo', it ? '돌아가기' : '목록');
   $('#view').innerHTML = `
     <form class="page" id="add-form" autocomplete="off">
+      <button type="button" class="urgent-btn ${it?.urgent ? 'on' : ''}" id="a-urgent" aria-pressed="${!!it?.urgent}">
+        <span class="urgent-box"></span><span><b>🚨 긴급</b><small>누르면 목록 맨 위에 빨간색으로 보여요</small></span>
+      </button>
       <section class="card">
         <label class="label" for="a-name">고객 이름</label>
         <input class="input" id="a-name" value="${esc(it?.name)}" placeholder="예: 홍*동">
@@ -808,6 +827,8 @@ function renderAddForm(id) {
       </section>
       <button class="btn btn-primary btn-xl btn-block" type="submit">${it ? '고친 내용 저장' : '추가하고 수리 기록 쓰기'}</button>
     </form>`;
+  const ub = $('#a-urgent');
+  ub.addEventListener('click', () => { const on = !ub.classList.contains('on'); ub.classList.toggle('on', on); ub.setAttribute('aria-pressed', on); });
   $('#add-form').addEventListener('submit', async e => {
     e.preventDefault();
     const model = $('#a-model').value.trim();
@@ -817,6 +838,7 @@ function renderAddForm(id) {
       phone4: $('#a-phone').value.replace(/\D/g, ''),
       model,
       symptom: $('#a-sym').value.trim(),
+      urgent: ub.classList.contains('on'),
     };
     if (it) {
       await saveItem({ ...it, ...fields });
@@ -832,6 +854,7 @@ function renderAddForm(id) {
       const seq = state.items.filter(x => x.batchId === b.id).length + 1;
       const n = blankItem({ ...fields, batchId: b.id, seq });
       await saveItem(n);
+      if (n.urgent) toast('🚨 긴급으로 등록했어요', 'bad');
       // 직접 입력한 건은 다음 화면에서 바로 수리 기록 작성
       history.replaceState(null, '', '#/todo');
       go(`#/item/${n.id}`);
@@ -938,22 +961,56 @@ async function doImport() {
   go('#/todo');
 }
 
+const SAMPLE_MODELS = [
+  { model: 'WM-T21A', accessories: ['급수호스', '배수호스', '전원선', '설명서'], parts: ['배수펌프', '도어 스위치', '메인보드', '베어링'] },
+  { model: 'RF-850D', accessories: ['선반', '달걀 트레이', '전원선'], parts: ['냉매 센서', '팬 모터', '컴프레서 릴레이', '도어 패킹'] },
+  { model: 'MW-23K', accessories: ['회전 접시', '회전 링'], parts: ['마그네트론', '고압 다이오드', '도어 스위치', '퓨즈'] },
+  { model: 'AC-09S', accessories: ['리모컨', '실외기 배관'], parts: ['메인보드', '팬 모터', '온도 센서', '리모컨'] },
+  { model: 'VC-S70', accessories: ['충전기', '브러시', '먼지통', '필터'], parts: ['모터', '필터', '배터리', '브러시 롤'] },
+];
+
 async function addSample() {
+  // 이전 연습용 예시는 지우고 새로 넣음
+  const old = state.batches.filter(b => b.sample);
+  if (old.length) {
+    await deleteItems(state.items.filter(x => old.some(b => b.id === x.batchId)).map(x => x.id));
+    for (const b of old) await DB.batches.remove(b.id);
+    state.batches = state.batches.filter(b => !b.sample);
+  }
+  SAMPLE_MODELS.forEach(m => { if (!modelExact(m.model)) Settings.data.models.push(JSON.parse(JSON.stringify(m))); });
+  saveModels();
   const b = { id: uid(), label: '연습용 예시', fileName: '', importedAt: new Date().toISOString(), date: today(), sample: true };
+  const t = today();
+  const y = ymd(new Date(Date.now() - 864e5));
+  const tech = Settings.data.tech || '김기사';
   const rows = [
-    ['김*수', '3821', 'WM-T21A 세탁기', '탈수할 때 소리가 크고 멈춤'],
-    ['이*희', '5530', 'RF-850D 냉장고', '냉동실은 되는데 냉장실이 시원하지 않음'],
-    ['박*호', '1047', 'MW-23K 전자레인지', '돌아가는데 데워지지 않음'],
-    ['최*영', '7712', 'AC-09S 에어컨', '전원이 안 켜짐'],
-    ['정*아', '2298', 'VC-S70 청소기', '흡입력이 약함, 타는 냄새'],
+    [{ name: '김*수', phone4: '3821', model: 'WM-T21A 세탁기', symptom: '탈수할 때 소리가 크고 멈춤', urgent: true }],
+    [{ name: '이*희', phone4: '5530', model: 'RF-850D 냉장고', symptom: '냉동실은 되는데 냉장실이 시원하지 않음' }],
+    [{ name: '박*호', phone4: '1047', model: 'MW-23K 전자레인지', symptom: '돌아가는데 데워지지 않음' }],
+    [{ name: '최*영', phone4: '7712', model: 'AC-09S 에어컨', symptom: '전원이 안 켜짐' }],
+    [{ name: '정*아', phone4: '2298', model: 'VC-S70 청소기', symptom: '흡입력이 약함, 타는 냄새' }],
+    [{ name: '한*진', phone4: '3390', model: 'WM-T21A 세탁기', symptom: '물이 안 빠짐', serial: 'WT21A2205K0381', mfg: '2022-05',
+      accessories: ['급수호스', '전원선'], result: 'fixed', causes: ['이물질·먼지', '부품 노후'], actions: ['부품 교체', '청소', '작동 시험'],
+      actionNote: '배수펌프 안에 동전 걸림. 배수펌프 교체 후 탈수 시험 정상', parts: [{ name: '배수펌프', qty: 1 }],
+      memo: '고객께 주머니 확인 안내 부탁', tech, repairDate: t, status: 'done', doneAt: new Date().toISOString() }],
+    [{ name: '오*석', phone4: '6614', model: 'RF-850D 냉장고', symptom: '문이 잘 안 닫히고 성에가 낌', serial: 'RF850D1911B2207', mfg: '2019-11',
+      accessories: ['선반', '달걀 트레이'], result: 'fixed', causes: ['부품 노후'], actions: ['부품 교체', '조정·세팅'],
+      actionNote: '냉장·냉동실 도어 패킹 교체, 문 높이 조정', parts: [{ name: '도어 패킹', qty: 2 }, { name: '경첩 커버', qty: 1, custom: true }],
+      tech, repairDate: t, status: 'done', doneAt: new Date().toISOString() }],
+    [{ name: '윤*미', phone4: '4402', model: 'MW-23K 전자레인지', symptom: '돌릴 때 불꽃이 튐', serial: 'MW23K1703C0915', mfg: '2017-03',
+      accessories: ['회전 접시', '회전 링'], result: 'unfixable', causes: ['부품 노후', '기판(PCB) 불량'], actions: ['분해 점검'],
+      actionNote: '내부 코팅 손상 및 기판 탄 흔적. 부품 단종으로 수리 불가 안내', parts: [],
+      tech, repairDate: y, status: 'done', doneAt: new Date(Date.now() - 864e5).toISOString(),
+      shipped: true, shipDate: t, shippedAt: new Date().toISOString(), costType: 'free' }],
   ];
-  const items = rows.map((r, i) => blankItem({ name: r[0], phone4: r[1], model: r[2], symptom: r[3], batchId: b.id, seq: i + 1, extra: { 접수번호: `연습-${i + 1}` } }));
+  const items = rows.map(([f], i) => blankItem({ ...f, batchId: b.id, seq: i + 1, extra: { 접수번호: `연습-${i + 1}` } }));
   await DB.batches.put(b);
   await DB.items.putMany(items);
   state.batches.push(b);
   state.items.push(...items);
+  state.batch = 'all'; state.filter = 'all'; state.query = '';
   updateCounts();
-  toast('연습용 예시 5건을 넣었어요. “엑셀 · 설정”에서 언제든 지울 수 있어요.');
+  toast('연습용 예시 8건을 넣었어요 (긴급 1 · 출고 대기 2 · 출고 1)');
   route();
 }
 
@@ -966,20 +1023,22 @@ async function exportExcel() {
   if (!list.length) return tell('내보낼 기록이 없어요.');
   list = sortItems(list);
   const extraKeys = [...new Set(list.flatMap(it => Object.keys(it.extra || {})))];
-  const headers = ['입고 묶음', '순번', ...extraKeys, '고객명', '연락처', '모델명', '접수 증상', '진행 상태',
-    '시리얼 번호', '제조년월', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '유/무상', '수리비', '수리일', '담당 기사', '메모', '사진 수'];
+  const headers = ['입고 묶음', '순번', ...extraKeys, '긴급', '고객명', '연락처', '모델명', '접수 증상', '진행 상태',
+    '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '수리일', '담당 기사', '메모', '사진 수', '출고일', '유/무상'];
   const rows = list.map(it => [
     batchOf(it.batchId)?.label || '', it.seq || '',
     ...extraKeys.map(k => it.extra?.[k] || ''),
-    it.name, it.phone4 ? `***-${it.phone4}-****` : '', it.model, it.symptom, STAGES[stage(it)].label,
+    it.urgent ? '긴급' : '',
+    it.name, it.phone4 ? `***-${it.phone4}-****` : '', it.model, it.symptom, stageLabel(it),
     it.noSerial ? '확인 불가' : it.serial,
     it.mfg === 'unknown' ? '확인 불가' : it.mfg ? it.mfg.replace('-', '.') : '',
+    (it.accessories || []).join(', '),
     resultOf(it.result)?.label || '',
     (it.causes || []).join(', '), (it.actions || []).join(', '), it.actionNote,
     (it.parts || []).filter(p => p.name).map(p => `${p.name}×${p.qty}`).join(', '),
-    it.costType === 'free' ? '무상' : it.costType === 'paid' ? '유상' : '',
-    it.costType === 'paid' ? it.cost : '',
     it.repairDate, it.tech, it.memo, (it.photos || []).length || '',
+    it.shipped ? it.shipDate : '',
+    it.costType === 'free' ? '무상' : it.costType === 'paid' ? '유상' : '',
   ]);
   try {
     toast('엑셀 파일을 만드는 중이에요…');
@@ -1061,9 +1120,9 @@ function renderMore() {
         <button class="btn btn-primary btn-lg btn-block" data-act="export">📤 엑셀 파일 만들기</button>
       </section>
       <section class="card">
-        <div class="label">수리내역서 모아 인쇄</div>
-        <p class="hint">날짜를 고르면 그날 작성한 내역서를 한 번에 인쇄하거나 PDF로 저장해요.</p>
-        <a class="btn btn-ghost btn-lg btn-block" href="#/print/${today()}">🖨 오늘 내역서 모아 보기</a>
+        <div class="label">수리내역서 모아 PDF 다운로드</div>
+        <p class="hint">날짜를 고르면 그날 작성한 내역서를 PDF 파일 하나로 받아요.</p>
+        <a class="btn btn-ghost btn-lg btn-block" href="#/print/${today()}">📄 오늘 내역서 모아 보기</a>
       </section>
 
       <h2 class="step plain">설정</h2>
@@ -1074,8 +1133,11 @@ function renderMore() {
         </div>
         <label class="label" for="s-tech">담당 기사 이름 <span class="opt">새 기록에 자동으로 들어가요</span></label>
         <input class="input" id="s-tech" value="${esc(Settings.data.tech)}" placeholder="이름" autocomplete="off">
-        <label class="label" for="s-center">센터 이름 <span class="opt">수리내역서 위에 나와요</span></label>
-        <input class="input" id="s-center" value="${esc(Settings.data.center)}" placeholder="예: OO전자 서울 AS센터" autocomplete="off">
+      </section>
+      <section class="card">
+        <div class="label">모델별 부속품 · 부품</div>
+        <p class="hint">모델마다 <b>부속품</b>(입고 때 체크)과 <b>교체 부품</b>(수리 때 고름)을 미리 넣어 두면 눌러서 고를 수 있어요.</p>
+        <a class="btn btn-ghost btn-lg btn-block" href="#/models">⚙ 모델 ${Settings.data.models.length}개 관리하기</a>
       </section>
 
       <h2 class="step plain">백업</h2>
@@ -1087,11 +1149,222 @@ function renderMore() {
         </div>
         <button class="btn btn-ghost btn-block danger-text" data-act="wipe">모든 기록 지우기</button>
       </section>
-      ${!state.batches.some(b => b.sample) ? `<button class="btn btn-link btn-block" data-act="sample">연습용 예시 5건 넣기</button>` : ''}
+      <button class="btn btn-link btn-block" data-act="sample">${state.batches.some(b => b.sample) ? '연습용 예시 새로 넣기' : '연습용 예시 넣기'}</button>
       <p class="ver">AS 수리내역 · 오프라인에서도 쓸 수 있어요</p>
     </div>`;
   $('#s-tech').addEventListener('change', e => Settings.set('tech', e.target.value.trim()));
-  $('#s-center').addEventListener('change', e => Settings.set('center', e.target.value.trim()));
+}
+
+// ───────────────────────── 출고 ─────────────────────────
+function renderShipList() {
+  setTitle('출고');
+  $('#view').innerHTML = `
+    <div class="list-tools">
+      <div class="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="이름 · 전화 4자리 · 모델" value="${esc(state.query)}" autocomplete="off" enterkeyhint="search">
+        <button class="search-clear" data-act="clear-q" aria-label="지우기" ${state.query ? '' : 'hidden'}>✕</button>
+      </div>
+    </div>
+    <div id="cards" class="cards"></div>`;
+  const q = $('#q');
+  q.addEventListener('input', () => { state.query = q.value; $('[data-act=clear-q]').hidden = !q.value; renderShipCards(); });
+  renderShipCards();
+}
+
+function renderShipCards() {
+  const qq = state.query.trim();
+  const wait = urgentFirst(shipWaiting().filter(it => matches(it, qq)).sort((a, b) => (a.doneAt || '').localeCompare(b.doneAt || '')));
+  const done = state.items.filter(it => it.shipped && matches(it, qq)).sort((a, b) => (b.shippedAt || '').localeCompare(a.shippedAt || '')).slice(0, 200);
+  let html = `<h3 class="group-title">출고 기다리는 제품 <b>${wait.length}</b>건</h3>`;
+  html += wait.length ? wait.map(it => itemCard(it, 'open-ship')).join('') : `<div class="empty">${qq ? `“${esc(qq)}”에 맞는 제품이 없어요.` : '출고할 제품이 없어요. 수리를 끝내면 여기에 나와요.'}</div>`;
+  let last = null;
+  done.forEach(it => {
+    if (it.shipDate !== last) { last = it.shipDate; html += `<h3 class="group-title">${korDate(it.shipDate)} 출고 <b>${done.filter(x => x.shipDate === last).length}</b>건</h3>`; }
+    html += itemCard(it, 'open-ship');
+  });
+  $('#cards').innerHTML = html;
+}
+
+function renderShip(id) {
+  const it = state.items.find(x => x.id === id);
+  if (!it) { toast('제품을 찾을 수 없어요'); return go('#/ship'); }
+  setTitle(it.shipped ? '출고 완료' : '출고하기');
+  setBack('#/ship', '출고');
+  const res = resultOf(it.result);
+  const parts = (it.parts || []).filter(p => p.name).map(p => `${esc(p.name)} × ${p.qty}`).join(', ');
+  $('#view').innerHTML = `
+    <div class="page">
+      ${it.urgent && !it.shipped ? `<div class="banner bad">🚨 <b>긴급</b> 건이에요. 먼저 출고해 주세요.</div>` : ''}
+      ${it.shipped ? `<div class="banner good">📦 <b>${korDate(it.shipDate)}</b>에 출고했어요.</div>` : ''}
+      <section class="card cust-card">
+        <div class="cust-head">
+          <div>
+            <div class="cust-name">${esc(it.name) || '이름 없음'}</div>
+            ${it.phone4 ? `<div class="cust-phone">☎ 전화 가운데 <b>${esc(it.phone4)}</b></div>` : ''}
+          </div>
+        </div>
+        <dl class="kv">
+          <dt>모델명</dt><dd class="strong">${esc(it.model) || '-'}</dd>
+          <dt>시리얼</dt><dd>${it.noSerial ? '확인 불가' : esc(it.serial) || '-'}</dd>
+          <dt>처리 결과</dt><dd>${res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : '-'}</dd>
+          <dt>교체 부품</dt><dd>${parts || '없음'}</dd>
+          <dt>수리</dt><dd>${korDate(it.repairDate)}${it.tech ? ' · ' + esc(it.tech) : ''}</dd>
+        </dl>
+      </section>
+      <section class="card">
+        <div class="label">함께 돌려줄 부속품 <span class="opt">빠진 게 없는지 확인하세요</span></div>
+        ${(it.accessories || []).length ? `<div class="chips">${it.accessories.map(a => `<span class="chip big static">${esc(a)}</span>`).join('')}</div>` : '<p class="hint">입고 때 체크한 부속품이 없어요.</p>'}
+      </section>
+      <section class="card" id="sec-cost">
+        <div class="label">수리비 <em class="req">꼭 선택</em></div>
+        <div class="seg" id="cost-seg"></div>
+      </section>
+      <a class="btn btn-ghost btn-lg btn-block" href="#/report/${it.id}">📄 수리 내역서 보기</a>
+      ${it.shipped ? `<button class="btn btn-ghost btn-block danger-text" data-act="unship" data-id="${it.id}">출고 취소하기</button>` : ''}
+    </div>
+    ${it.shipped ? '' : `<div class="bottom-bar"><button class="btn btn-primary btn-xl btn-block" data-act="ship" data-id="${it.id}">📦 출고 완료</button></div>`}`;
+  renderShipCost(it);
+  if (!it.shipped) {
+    document.body.classList.add('with-bottom-bar');
+    leaveHook = async () => document.body.classList.remove('with-bottom-bar');
+  }
+}
+
+function renderShipCost(it) {
+  $('#cost-seg').innerHTML = [['free', '무상'], ['paid', '유상']].map(([k, l]) =>
+    `<button class="${it.costType === k ? 'on' : ''}" data-act="ship-cost" data-id="${it.id}" data-k="${k}" aria-pressed="${it.costType === k}">${l}</button>`).join('');
+}
+
+// ───────────────────────── 모델별 부속품 · 부품 ─────────────────────────
+function renderModels() {
+  setTitle('모델별 부속품·부품');
+  setBack('#/more', '설정');
+  const list = [...Settings.data.models].sort((a, b) => a.model.localeCompare(b.model));
+  const unreg = [...new Set(state.items.map(it => it.model).filter(m => m && !modelInfo(m)))];
+  $('#view').innerHTML = `
+    <div class="page">
+      <p class="hint">모델마다 <b>부속품</b>(입고 때 체크)과 <b>교체 부품</b>(수리 때 고름)을 넣어 두세요.</p>
+      <button class="btn btn-primary btn-lg btn-block" data-act="model-new">＋ 새 모델 추가</button>
+      <section class="card">
+        ${list.length ? `<ul class="batch-list">${list.map(m => `
+          <li><div><b>${esc(m.model)}</b><small>부속품 ${m.accessories.length}개 · 부품 ${m.parts.length}개</small></div>
+            <a class="btn btn-small btn-ghost" href="#/model/${encodeURIComponent(m.model)}">고치기</a></li>`).join('')}</ul>`
+          : '<p class="hint">아직 등록한 모델이 없어요.</p>'}
+      </section>
+      ${unreg.length ? `
+      <section class="card">
+        <div class="label">입고됐는데 아직 등록 안 된 모델</div>
+        <div class="chips">${unreg.map(m => `<a class="chip big add" href="#/model/${encodeURIComponent(m)}">＋ ${esc(m)}</a>`).join('')}</div>
+      </section>` : ''}
+    </div>`;
+}
+
+let modelDraft = null;
+function renderModelEdit(name) {
+  if (!name) return go('#/models');
+  modelDraft = modelExact(name) || { model: name.trim(), accessories: [], parts: [] };
+  setTitle(modelDraft.model);
+  setBack(prevHash.startsWith('#/item/') ? prevHash.split('?')[0] : '#/models', '돌아가기');
+  const box = (kind, title, hint) => `
+    <section class="card">
+      <div class="label">${title} <span class="opt">${hint}</span></div>
+      <div class="chips" id="list-${kind}"></div>
+      <button class="btn btn-ghost btn-block" data-act="model-add" data-kind="${kind}">＋ ${title} 추가</button>
+    </section>`;
+  $('#view').innerHTML = `
+    <div class="page">
+      <section class="card"><div class="label">모델명</div><div class="model-title">${esc(modelDraft.model)}</div>
+        <p class="hint">“${esc(modelDraft.model)}”로 시작하는 모델명에 모두 쓰여요.</p></section>
+      ${box('accessories', '부속품', '입고 때 체크해요 · 예: 리모컨, 전원선')}
+      ${box('parts', '교체 부품', '수리 때 골라요 · 예: 배수펌프, 메인보드')}
+      <button class="btn btn-ghost btn-block danger-text" data-act="model-del" id="model-del" ${modelExact(modelDraft.model) ? '' : 'hidden'}>이 모델 지우기</button>
+    </div>`;
+  renderModelLists();
+}
+
+function renderModelLists() {
+  ['accessories', 'parts'].forEach(kind => {
+    const arr = modelDraft[kind];
+    $('#list-' + kind).innerHTML = arr.length
+      ? arr.map((v, i) => `<span class="chip big tag">${esc(v)}<button data-act="model-rm" data-kind="${kind}" data-i="${i}" aria-label="${esc(v)} 지우기">✕</button></span>`).join('')
+      : '<p class="hint">아직 없어요.</p>';
+  });
+  const del = $('#model-del');
+  if (del) del.hidden = !modelExact(modelDraft.model);
+}
+
+// ───────────────────────── PDF 다운로드 ─────────────────────────
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('PDF 도구를 불러오지 못했어요'));
+    document.head.appendChild(s);
+  });
+}
+
+// JPEG 그림을 A4 한 장씩 넣은 PDF 파일을 직접 만듦 (외부 서버 없이 기기 안에서)
+function makePDF(images) {
+  const enc = new TextEncoder();
+  const chunks = []; const offs = []; let len = 0;
+  const push = d => { const b = typeof d === 'string' ? enc.encode(d) : d; chunks.push(b); len += b.length; };
+  const obj = (id, body) => { offs[id] = len; push(`${id} 0 obj\n`); body(); push('\nendobj\n'); };
+  const W = 595.28, H = 841.89, M = 28;
+  push('%PDF-1.4\n'); push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+  obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => push(`<< /Type /Pages /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${images.length} >>`));
+  images.forEach((im, i) => {
+    const pg = 3 + i * 3;
+    const sc = Math.min((W - 2 * M) / im.w, (H - 2 * M) / im.h);
+    const dw = im.w * sc, dh = im.h * sc;
+    const cs = `q ${dw.toFixed(2)} 0 0 ${dh.toFixed(2)} ${((W - dw) / 2).toFixed(2)} ${(H - M - dh).toFixed(2)} cm /Im0 Do Q`;
+    obj(pg, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${pg + 2} 0 R >> >> /Contents ${pg + 1} 0 R >>`));
+    obj(pg + 1, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(pg + 2, () => {
+      push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`);
+      push(im.bytes); push('\nendstream');
+    });
+  });
+  const total = 3 + images.length * 3;
+  const xref = len;
+  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let i = 1; i < total; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  push(`${x}trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+let pdfBusy = false;
+async function downloadPDF(items, filename) {
+  if (pdfBusy) return;
+  pdfBusy = true;
+  const stage = document.createElement('div');
+  stage.className = 'pdf-stage';
+  document.body.appendChild(stage);
+  try {
+    toast('PDF를 만드는 중이에요…');
+    if (!window.html2canvas) await loadScript('vendor/html2canvas.min.js');
+    const images = [];
+    for (const it of items) {
+      stage.innerHTML = reportHTML(it, await Promise.all((it.photos || []).map(photoURL)));
+      await Promise.all([...stage.querySelectorAll('img')].map(img => (img.complete ? null : new Promise(r => { img.onload = img.onerror = r; }))));
+      const canvas = await window.html2canvas(stage.firstElementChild, { scale: 2, backgroundColor: '#ffffff', logging: false });
+      const data = canvas.toDataURL('image/jpeg', 0.9);
+      const bin = atob(data.split(',')[1]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      images.push({ bytes, w: canvas.width, h: canvas.height });
+    }
+    saveBlob(makePDF(images), filename.replace(/[\\/:*?"<>|\s]+/g, '_'));
+    toast(`PDF ${images.length}장을 저장했어요`, 'ok');
+  } catch (e) {
+    console.error(e);
+    tell('PDF를 만들지 못했어요.', esc(e.message || ''));
+  } finally {
+    stage.remove();
+    pdfBusy = false;
+  }
 }
 
 async function deleteItems(ids) {
@@ -1119,7 +1392,93 @@ const actions = {
   'do-import': doImport,
   add: () => go('#/add'),
   sample: addSample,
-  'clear-q': () => { state.query = ''; const q = $('#q'); q.value = ''; q.focus(); $('[data-act=clear-q]').hidden = true; renderCards(location.hash.includes('done') ? 'done' : 'todo'); },
+  'clear-q': () => {
+    state.query = ''; const q = $('#q'); q.value = ''; q.focus(); $('[data-act=clear-q]').hidden = true;
+    if (location.hash.startsWith('#/ship')) renderShipCards(); else renderCards(location.hash.includes('done') ? 'done' : 'todo');
+  },
+  'go-todo': () => { state.filter = 'all'; state.batch = 'all'; state.query = ''; go('#/todo'); },
+  'open-ship': el => go('#/shipitem/' + el.dataset.id),
+  'ship-cost': async el => {
+    const it = state.items.find(x => x.id === el.dataset.id);
+    if (!it) return;
+    it.costType = el.dataset.k;
+    await saveItem(it);
+    renderShipCost(it);
+  },
+  ship: async el => {
+    const it = state.items.find(x => x.id === el.dataset.id);
+    if (!it) return;
+    if (!it.costType) {
+      toast('수리비 무상 · 유상을 골라 주세요', 'bad');
+      const sec = $('#sec-cost');
+      sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
+      return;
+    }
+    Object.assign(it, { shipped: true, shipDate: today(), shippedAt: new Date().toISOString() });
+    await saveItem(it);
+    toast(`📦 ${it.name || ''} 출고했어요`, 'ok');
+    location.replace('#/ship');
+  },
+  unship: async el => {
+    const it = state.items.find(x => x.id === el.dataset.id);
+    if (!it || !await ask('출고를 취소할까요?', { ok: '출고 취소', danger: true, sub: '다시 “출고 기다리는 제품”으로 돌아가요.' })) return;
+    Object.assign(it, { shipped: false, shipDate: '', shippedAt: '' });
+    await saveItem(it);
+    toast('출고를 취소했어요');
+    route();
+  },
+  acc: el => {
+    const v = el.dataset.v;
+    cur.accessories = cur.accessories.includes(v) ? cur.accessories.filter(x => x !== v) : [...cur.accessories, v];
+    el.classList.toggle('on');
+    el.setAttribute('aria-pressed', cur.accessories.includes(v));
+    touch();
+  },
+  'part-pick': el => {
+    const v = el.dataset.v;
+    const i = cur.parts.findIndex(p => !p.custom && p.name === v);
+    if (i >= 0) cur.parts.splice(i, 1); else cur.parts.push({ name: v, qty: 1 });
+    renderParts();
+    touch();
+  },
+  'model-new': async () => {
+    const v = await askText('새 모델명을 써 주세요', { placeholder: '예: WM-T21A', ok: '다음' });
+    if (v) go('#/model/' + encodeURIComponent(v));
+  },
+  'model-add': async el => {
+    const kind = el.dataset.kind;
+    const v = await askText(kind === 'parts' ? '교체 부품 이름' : '부속품 이름', { placeholder: '여러 개는 쉼표(,)로 나눠 쓰세요', ok: '추가' });
+    if (!v) return;
+    const add = v.split(/[,，\n]/).map(x => x.trim()).filter(x => x && !modelDraft[kind].includes(x));
+    if (!add.length) return toast('이미 들어 있어요');
+    modelDraft[kind].push(...add);
+    if (!modelExact(modelDraft.model)) Settings.data.models.push(modelDraft);
+    saveModels();
+    renderModelLists();
+    toast(`${add.length}개 추가했어요`, 'ok');
+  },
+  'model-rm': el => {
+    modelDraft[el.dataset.kind].splice(+el.dataset.i, 1);
+    saveModels();
+    renderModelLists();
+  },
+  'model-del': async () => {
+    if (!await ask(`“${esc(modelDraft.model)}” 모델을 지울까요?`, { ok: '지우기', danger: true, sub: '이미 쓴 수리 기록은 그대로 남아요.' })) return;
+    Settings.data.models = Settings.data.models.filter(m => m !== modelDraft);
+    saveModels();
+    toast('지웠어요');
+    location.replace('#/models');
+  },
+  pdf: el => {
+    const it = state.items.find(x => x.id === el.dataset.id);
+    if (it) downloadPDF([it], `수리내역서_${it.name}_${it.model}_${it.repairDate || today()}.pdf`);
+  },
+  'pdf-many': el => {
+    const date = el.dataset.date;
+    const list = state.items.filter(it => it.status !== 'wait' && it.repairDate === date).sort((a, b) => (a.doneAt || '').localeCompare(b.doneAt || ''));
+    if (list.length) downloadPDF(list, `수리내역서_${date}_${list.length}장.pdf`);
+  },
   filter: el => { state.filter = el.dataset.f; renderCards('todo'); },
   'pick-mfg': pickMfg,
   result: el => { cur.result = el.dataset.k; renderResults(); touch(); },
@@ -1139,25 +1498,20 @@ const actions = {
     touch();
   },
   'add-part': () => {
-    cur.parts.push({ name: '', qty: 1 });
+    cur.parts.push({ name: '', qty: 1, custom: true });
     renderParts();
     touch();
     const inputs = $$('#parts input');
     inputs[inputs.length - 1].focus();
   },
+  // −를 1개일 때 누르면 그 부품을 지움
   qty: el => {
-    const p = cur.parts[+el.dataset.i];
-    p.qty = Math.max(1, p.qty + +el.dataset.d);
+    const i = +el.dataset.i;
+    const p = cur.parts[i];
+    p.qty += +el.dataset.d;
+    if (p.qty < 1) cur.parts.splice(i, 1);
     renderParts();
     touch();
-  },
-  'del-part': el => { cur.parts.splice(+el.dataset.i, 1); renderParts(); touch(); },
-  'cost-type': el => {
-    cur.costType = cur.costType === el.dataset.k ? '' : el.dataset.k;
-    if (cur.costType !== 'paid') cur.cost = 0;
-    renderCost();
-    touch();
-    if (cur.costType === 'paid') $('#f-cost').focus();
   },
   'add-photo': async () => {
     const file = await pickFile('file-photo');
@@ -1190,7 +1544,6 @@ const actions = {
     toast('지웠어요');
     go('#/todo');
   },
-  print: () => window.print(),
   export: exportExcel,
   backup,
   restore,
