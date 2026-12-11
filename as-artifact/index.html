@@ -157,11 +157,10 @@ async function sha(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
-function newCode() {
-  let s = '';
-  while (s.length < 8) { const a = new Uint8Array(16); crypto.getRandomValues(a); for (const b of a) if (b < 250 && s.length < 8) s += String(b % 10); }
-  return s;
-}
+// 로그인 열쇠: 이니셜 + 전화번호 가운데 4자리의 해시 (평문은 저장하지 않음)
+const normIni = v => String(v || '').toUpperCase().replace(/\s+/g, '');
+const loginHash = (ini, p4) => sha('as2|' + normIni(ini) + '|' + p4);
+const MAX_FAILS = 5, LOCK_MIN = 10;
 // 숫자만 뽑아 가운데 4자리만. 전체 번호는 어디에도 남기지 않음
 function phone4(raw) {
   let d = String(raw ?? '').replace(/\D/g, '');
@@ -177,7 +176,7 @@ async function modelDocId(m) { return 'm' + (await sha(modelKey(m))).slice(0, 24
 const modelOf = m => S.models.get(modelKey(m)) || null;
 const stageOf = it => it.shippedAt ? 3 : it.status ? 2 : it.inAt ? 1 : 0;
 const profRef = () => S.db.collection('data/users/' + S.uid).doc('profile');
-const saveProfile = () => profRef().set({ ini: S.ini, ch: S.ch });
+const saveProfile = () => profRef().set({ ini: S.ini, ch: S.ch, fails: S.fails || 0, lockUntil: S.lockUntil || 0 });
 const permMsg = err => '저장하지 못했어요. 이 앱에 쓰기 권한(참여자 이상)이 있는지 관리자에게 확인해 주세요. (' + ((err && err.code) || '오류') + ')';
 
 function audit(action, item = '', extra = '') {
@@ -186,7 +185,7 @@ function audit(action, item = '', extra = '') {
 }
 function screen(...kids) { const app = clear($('app')); app.append(h('div', { class: 'wrap' }, kids)); }
 
-// ───────── 시작 · 접속 코드 · 이니셜 ─────────
+// ───────── 시작 · 로그인(이니셜 + 가운데 4자리) ─────────
 async function boot() {
   for (let i = 0; i < 50 && !window.claude; i++) await new Promise(r => setTimeout(r, 100));
   if (!window.claude) return screen(h('p', { class: 'center', text: 'claude.ai에서 이 페이지를 열어 주세요.' }));
@@ -200,49 +199,58 @@ async function boot() {
   if (!S.uid) return screen(h('p', { class: 'center', text: '사용자 정보를 확인할 수 없어요. 다시 로그인해 주세요.' }));
   let p = {};
   try { const snap = await profRef().get(); if (snap.exists) p = { ...snap.data() }; } catch {}
-  S.ini = p.ini || ''; S.ch = p.ch || '';
+  S.ini = p.ini || ''; S.ch = p.ch || ''; S.fails = p.fails || 0; S.lockUntil = p.lockUntil || 0;
   if (!S.owner) {
+    // 매 접속마다 등록 정보가 아직 살아 있고 이 계정에 묶여 있는지 확인
     let ok = false;
-    if (S.ch) { try { const a = await S.db.doc('access/' + S.ch).get(); const d = a.exists ? a.data() : null; ok = !!d && d.active === true && d.usedBy === S.uid; } catch {} }
-    if (!ok) return showGate(S.ch ? '접속 코드가 차단되었거나 더 이상 쓸 수 없어요. 관리자에게 새 코드를 받아 주세요.' : '');
+    if (S.ch) { try { const a = await S.db.doc('access/' + S.ch).get(); const d = a.exists ? a.data() : null; ok = !!d && d.active === true && d.usedBy === S.uid; if (ok && d.ini) S.ini = d.ini; } catch {} }
+    if (!ok) return showGate(S.ch ? '사용이 막혔거나 연결이 해제되었어요. 관리자에게 확인해 주세요.' : '');
   }
   afterGate();
 }
 
 function showGate(note) {
-  const name = h('input', { class: 'in', id: 'g-name', autocomplete: 'off', placeholder: '예: 홍길동' });
-  const code = h('input', { class: 'in big4', id: 'g-code', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 8, autocomplete: 'off', placeholder: '00000000' });
+  const ini = h('input', { class: 'in big4', id: 'g-ini', maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: 'KJS' });
+  const p4 = h('input', { class: 'in big4', id: 'g-p4', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 4, autocomplete: 'off', placeholder: '1234' });
   const msg = h('div');
   const btn = h('button', { class: 'btn pri', type: 'submit', text: '입장하기' });
+  const fail = async text => {
+    S.fails = (S.fails || 0) + 1;
+    let t = text + ' (남은 횟수 ' + Math.max(0, MAX_FAILS - S.fails) + '번)';
+    if (S.fails >= MAX_FAILS) { S.fails = 0; S.lockUntil = Date.now() + LOCK_MIN * 60000; t = '여러 번 틀려서 ' + LOCK_MIN + '분 동안 막혔어요. 잠시 후 다시 해 주세요.'; }
+    try { await saveProfile(); } catch {}
+    throw new Error(t);
+  };
   const form = h('form', { class: 'card', onsubmit: async e => {
     e.preventDefault(); clear(msg);
-    const nm = name.value.replace(/\s+/g, ''), cd = code.value.replace(/\D/g, '');
-    if (!nm || cd.length !== 8) return msg.append(h('p', { class: 'msg bad', text: '이름과 8자리 숫자 코드를 모두 입력해 주세요.' }));
+    if (S.lockUntil && Date.now() < S.lockUntil) return msg.append(h('p', { class: 'msg bad', text: '여러 번 틀려서 막혀 있어요. ' + Math.ceil((S.lockUntil - Date.now()) / 60000) + '분 뒤에 다시 해 주세요.' }));
+    const iv = normIni(ini.value), pv = p4.value.replace(/\D/g, '');
+    if (!iv || pv.length !== 4) return msg.append(h('p', { class: 'msg bad', text: '이니셜과 전화번호 가운데 4자리를 모두 입력해 주세요.' }));
     btn.disabled = true; btn.textContent = '확인 중…';
     try {
-      const hash = await sha('as1|' + cd);
+      const hash = await loginHash(iv, pv);
       const ref = S.db.doc('access/' + hash);
       try { const l = await ref.acquire({ holder: S.uid, ttlMs: 10000 }); if (!l.acquired) throw new Error('busy'); } catch (err) { if (err.message === 'busy') throw err; }
       const snap = await ref.get();
       const a = snap.exists ? snap.data() : null;
-      if (!a || String(a.name || '').replace(/\s+/g, '') !== nm) throw new Error('이름 또는 코드가 맞지 않아요.');
-      if (a.active !== true) throw new Error('차단된 코드예요. 관리자에게 문의해 주세요.');
-      if (a.usedBy && a.usedBy !== S.uid) throw new Error('이미 다른 사람이 사용한 코드예요.');
+      if (!a) await fail('이니셜 또는 번호가 맞지 않아요.');
+      if (a.active !== true) throw new Error('사용이 막혀 있어요. 관리자에게 문의해 주세요.');
+      if (a.usedBy && a.usedBy !== S.uid) throw new Error('이미 다른 계정에서 등록된 정보예요. 관리자에게 "연결 해제"를 부탁해 주세요.');
       await ref.update({ usedBy: S.uid, usedAt: nowIso() });
-      S.ch = hash;
+      S.ch = hash; S.ini = a.ini || iv; S.fails = 0; S.lockUntil = 0;
       await saveProfile();
-      audit('입장(코드 등록)', '', a.name);
+      audit('입장(최초 등록)', '', a.name);
       afterGate();
     } catch (err) {
       msg.append(h('p', { class: 'msg bad', text: err.message === 'busy' ? '잠시 후 다시 눌러 주세요.' : (err.message && !err.code ? err.message : '확인하지 못했어요. 이 앱의 사용 권한(참여자 이상)이 있는지 관리자에게 확인해 주세요.') }));
       btn.disabled = false; btn.textContent = '입장하기';
     }
   } },
-    h('h3', { text: '접속 코드 입력' }),
-    h('p', { class: 'hint', text: '관리자에게 받은 이름과 8자리 코드를 입력하세요. 한 번 입장하면 다음부터는 자동으로 열려요.' }),
+    h('h3', { text: '처음 입장' }),
+    h('p', { class: 'hint', text: '관리자가 등록한 내 이니셜과 내 전화번호 가운데 4자리를 넣으세요. 처음 한 번만 하면 다음부터는 자동으로 열려요.' }),
     note ? h('p', { class: 'msg bad', text: note }) : null,
-    h('label', { class: 'lb', for: 'g-name', text: '이름' }), name,
-    h('label', { class: 'lb', for: 'g-code', text: '접속 코드 (숫자 8자리)' }), code, msg, btn);
+    h('label', { class: 'lb', for: 'g-ini', text: '내 이니셜 (예: KJS)' }), ini,
+    h('label', { class: 'lb', for: 'g-p4', text: '내 전화번호 가운데 4자리' }), p4, msg, btn);
   screen(h('h2', { text: 'AS 수리내역' }), form);
 }
 
@@ -682,29 +690,32 @@ function renderAdmin(main) {
     h('label', { class: 'lb', for: 'del-days', text: '출고 후 며칠 지난 건' }), days,
     h('button', { type: 'button', class: 'btn', text: '지울 건 찾기', onclick: () => findOld(Number(days.value) || 0, delBox) }), delBox));
 
-  // 사용자 승인
+  // 사용자 등록 (이니셜 + 전화번호 가운데 4자리)
   const nm = h('input', { class: 'in', id: 'acc-name', autocomplete: 'off', placeholder: '예: 홍길동' });
-  const codeBox = h('div');
-  main.append(h('h2', { text: '사용자 승인' }), h('section', { class: 'card' },
-    h('label', { class: 'lb', for: 'acc-name', text: '승인할 사람 이름' }), nm,
-    h('button', { type: 'button', class: 'btn pri', text: '1회용 코드 만들기', onclick: async e => {
-      const name = nm.value.trim();
-      clear(codeBox);
-      if (!name) return codeBox.append(h('p', { class: 'msg bad', text: '이름을 입력해 주세요.' }));
+  const ai = h('input', { class: 'in', id: 'acc-ini', maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: '예: HGD' });
+  const ap = h('input', { class: 'in', id: 'acc-p4', inputMode: 'numeric', pattern: '[0-9]*', maxLength: 4, autocomplete: 'off', placeholder: '예: 1234' });
+  const regBox = h('div');
+  main.append(h('h2', { text: '사용자 등록' }), h('section', { class: 'card' },
+    h('p', { class: 'hint', text: '등록한 사람만 이니셜과 전화번호 가운데 4자리로 처음 입장할 수 있어요. 처음 입장한 claude.ai 계정에 묶여서, 다음부터는 그 계정에서만 자동으로 열려요.' }),
+    h('label', { class: 'lb', for: 'acc-name', text: '이름' }), nm,
+    h('label', { class: 'lb', for: 'acc-ini', text: '이니셜 (기록에 남는 이름)' }), ai,
+    h('label', { class: 'lb', for: 'acc-p4', text: '전화번호 가운데 4자리' }), ap,
+    h('button', { type: 'button', class: 'btn pri', text: '등록하기', onclick: async e => {
+      clear(regBox);
+      const name = nm.value.trim(), iv = normIni(ai.value), pv = ap.value.replace(/\D/g, '');
+      if (!name || !iv || pv.length !== 4) return regBox.append(h('p', { class: 'msg bad', text: '이름, 이니셜, 가운데 4자리를 모두 넣어 주세요.' }));
       const b = e.currentTarget; b.disabled = true;
       try {
-        let code, hash;
-        for (let i = 0; i < 5; i++) { code = newCode(); hash = await sha('as1|' + code); if (!(await S.db.doc('access/' + hash).get()).exists) break; }
-        await S.db.doc('access/' + hash).set({ id: hash, name, active: true, createdAt: nowIso(), usedBy: '', usedAt: '' });
-        audit('코드 발급', '', name);
-        nm.value = '';
-        codeBox.append(h('p', { class: 'hint', text: name + '님에게 아래 이름과 코드를 전해 주세요. 코드는 저장되지 않아 지금만 볼 수 있어요.' }),
-          h('div', { class: 'code', text: code }),
-          h('button', { type: 'button', class: 'btn', text: '코드 복사', onclick: () => navigator.clipboard.writeText(code).then(() => toast('복사했어요'), () => toast('길게 눌러 직접 복사해 주세요')) }));
-      } catch (err) { codeBox.append(h('p', { class: 'msg bad', text: '코드를 만들지 못했어요. (' + (err.code || '오류') + ')' })); }
+        const hash = await loginHash(iv, pv);
+        if ((await S.db.doc('access/' + hash).get()).exists) { regBox.append(h('p', { class: 'msg bad', text: '같은 이니셜과 번호가 이미 등록돼 있어요. 아래 목록을 확인해 주세요.' })); b.disabled = false; return; }
+        await S.db.doc('access/' + hash).set({ id: hash, name, ini: iv, active: true, createdAt: nowIso(), usedBy: '', usedAt: '', v: 2 });
+        audit('사용자 등록', '', name + ' ' + iv);
+        nm.value = ''; ai.value = ''; ap.value = '';
+        regBox.append(h('p', { class: 'msg good', text: name + '(' + iv + ')님을 등록했어요. claude.ai에서 이 페이지를 ' + name + '님 이메일로 "참여자" 권한 공유해 주세요.' }));
+      } catch (err) { regBox.append(h('p', { class: 'msg bad', text: '등록하지 못했어요. (' + (err.code || '오류') + ')' })); }
       b.disabled = false;
-    } }), codeBox,
-    h('h3', { text: '승인 목록', style: 'margin-top:18px' }), h('ul', { class: 'lst', id: 'acc-list' })));
+    } }), regBox,
+    h('h3', { text: '등록 목록', style: 'margin-top:18px' }), h('ul', { class: 'lst', id: 'acc-list' })));
   if (!S.unsub.access) S.unsub.access = S.db.collection('access').onSnapshot(s => { S.access = s.docs.map(d => d.data()).filter(Boolean); renderAccess(); }, () => {});
   renderAccess();
 
@@ -819,16 +830,20 @@ function renderAccess() {
   if (!ul) return;
   clear(ul);
   const list = [...S.access].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  if (!list.length) return ul.append(h('li', { text: '아직 승인한 사람이 없어요.' }));
+  if (!list.length) return ul.append(h('li', { text: '아직 등록한 사람이 없어요.' }));
+  const act = (label, a, body, what) => h('button', { type: 'button', class: 'btn small', text: label, onclick: async e => {
+    e.currentTarget.disabled = true;
+    try { await S.db.doc('access/' + a.id).update(body); audit(what, '', a.name); }
+    catch { toast('바꾸지 못했어요'); e.currentTarget.disabled = false; }
+  } });
   list.forEach(a => {
-    const st = a.active !== true ? '차단됨' : a.usedBy ? '사용중' : '미사용';
+    const st = a.active !== true ? '차단됨' : a.usedBy ? '사용중' : '미사용(아직 입장 안 함)';
     ul.append(h('li', {},
-      h('div', {}, h('b', { text: a.name || '(이름 없음)' }), h('small', { text: st + ' · 발급 ' + fmtTime(a.createdAt) + (a.usedAt ? ' · 입장 ' + fmtTime(a.usedAt) : '') })),
-      h('button', { type: 'button', class: 'btn small', text: a.active === true ? '차단' : '복구', onclick: async e => {
-        e.currentTarget.disabled = true;
-        try { await S.db.doc('access/' + a.id).update({ active: a.active !== true }); audit(a.active === true ? '코드 차단' : '코드 복구', '', a.name); }
-        catch { toast('바꾸지 못했어요'); e.currentTarget.disabled = false; }
-      } })));
+      h('div', {}, h('b', { text: (a.name || '(이름 없음)') + (a.ini ? ' · ' + a.ini : ' · 이전 8자리 코드') }),
+        h('small', { text: st + ' · 등록 ' + fmtTime(a.createdAt) + (a.usedAt ? ' · 입장 ' + fmtTime(a.usedAt) : '') })),
+      h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end' },
+        a.usedBy ? act('연결 해제', a, { usedBy: '', usedAt: '' }, '연결 해제') : null,
+        act(a.active === true ? '차단' : '복구', a, { active: a.active !== true }, a.active === true ? '사용자 차단' : '사용자 복구'))));
   });
 }
 
