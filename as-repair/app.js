@@ -488,9 +488,8 @@ function renderItem(id) {
       <h2 class="step"><span>1</span>제품 정보</h2>
       <section class="card" id="sec-serial">
         <label class="label" for="f-serial">시리얼 번호 <em class="req">필수</em></label>
-        <p class="hint">제품 스티커의 <b>S/N</b> · <b>Serial No.</b> <b>4자리</b></p>
         <input id="f-serial" class="input input-serial input-mfg" data-field="serial" value="${esc(cur.serial)}" maxlength="4"
-          autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="4자리">
+          inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="숫자 4자리">
         <div id="serial-check"></div>
         <label class="check"><input type="checkbox" id="f-noserial" ${cur.noSerial ? 'checked' : ''}><span>스티커가 없거나 읽을 수 없어요</span></label>
       </section>
@@ -581,13 +580,12 @@ function renderSerialCheck() {
   const s = cur.serial;
   $('#f-serial').disabled = cur.noSerial;
   if (cur.noSerial || !s) { el.innerHTML = ''; return; }
-  const groups = s.match(/.{1,4}/g) || [];
-  const confusing = /[0O1IL58BSZ2]/.test(s);
   const key = serialKey(s);
-  const same = key.length >= 4 ? state.items.filter(x => x.id !== cur.id && serialKey(x.serial) === key) : [];
+  // 숫자 4자리라 다른 모델과 겹칠 수 있어서 같은 모델끼리만 비교
+  const mk = modelKey((modelInfo(cur.model) || { model: cur.model }).model);
+  const same = key.length >= 4 ? state.items.filter(x => x.id !== cur.id && serialKey(x.serial) === key && modelKey((modelInfo(x.model) || { model: x.model }).model) === mk) : [];
   el.innerHTML = `
-    <div class="serial-preview" aria-label="입력한 시리얼 확인">${groups.map(g => `<span>${esc(g)}</span>`).join('')}</div>
-    <p class="hint ${s.length === 4 ? 'mfg-ok' : 'danger-text'}">${s.length === 4 ? '✓ 4자리' : `4자리 중 ${s.length}자리`}${confusing ? ' · 숫자 <b>0</b>과 영문 <b>O</b>, 숫자 <b>1</b>과 영문 <b>I</b>를 한 번 더 확인하세요' : ''}</p>
+    <p class="hint ${s.length === 4 ? 'mfg-ok' : 'danger-text'}">${s.length === 4 ? '✓ 4자리' : `4자리 중 ${s.length}자리`}</p>
     ${same.map(x => `
       <a class="notice warn" href="#/report/${x.id}">
         ⚠ 같은 시리얼을 <b>${x.repairDate ? korDate(x.repairDate) : '이전에'}</b> 접수했어요
@@ -1017,15 +1015,15 @@ async function addSample() {
     [{ name: '박*호', phone4: '1047', model: 'MW-23K 전자레인지', symptom: '돌아가는데 데워지지 않음' }],
     [{ name: '최*영', phone4: '7712', model: 'AC-09S 에어컨', symptom: '전원이 안 켜짐' }],
     [{ name: '정*아', phone4: '2298', model: 'VC-S70 청소기', symptom: '흡입력이 약함, 타는 냄새' }],
-    [{ name: '한*진', phone4: '3390', model: 'WM-T21A 세탁기', symptom: '물이 안 빠짐', serial: 'K381', mfg: '2022-05',
+    [{ name: '한*진', phone4: '3390', model: 'WM-T21A 세탁기', symptom: '물이 안 빠짐', serial: '0381', mfg: '2022-05',
       accessories: ['급수호스', '전원선'], result: 'fixed', causes: ['이물질·먼지', '부품 노후'], actions: ['부품 교체', '청소', '작동 시험'],
       actionNote: '배수펌프 안에 동전 걸림. 배수펌프 교체 후 탈수 시험 정상', parts: [{ name: '배수펌프', qty: 1 }],
       memo: '고객께 주머니 확인 안내 부탁', tech, repairDate: t, status: 'done', doneAt: new Date().toISOString() }],
-    [{ name: '오*석', phone4: '6614', model: 'RF-850D 냉장고', symptom: '문이 잘 안 닫히고 성에가 낌', serial: 'B207', mfg: '2019-11',
+    [{ name: '오*석', phone4: '6614', model: 'RF-850D 냉장고', symptom: '문이 잘 안 닫히고 성에가 낌', serial: '2207', mfg: '2019-11',
       accessories: ['선반', '달걀 트레이'], result: 'fixed', causes: ['부품 노후'], actions: ['부품 교체', '조정·세팅'],
       actionNote: '냉장·냉동실 도어 패킹 교체, 문 높이 조정', parts: [{ name: '도어 패킹', qty: 2 }, { name: '경첩 커버', qty: 1, custom: true }],
       tech, repairDate: t, status: 'done', doneAt: new Date().toISOString() }],
-    [{ name: '윤*미', phone4: '4402', model: 'MW-23K 전자레인지', symptom: '돌릴 때 불꽃이 튐', serial: 'C915', mfg: '2017-03',
+    [{ name: '윤*미', phone4: '4402', model: 'MW-23K 전자레인지', symptom: '돌릴 때 불꽃이 튐', serial: '0915', mfg: '2017-03',
       accessories: ['회전 접시', '회전 링'], result: 'unfixable', causes: ['부품 노후', '기판(PCB) 불량'], actions: ['분해 점검'],
       actionNote: '내부 코팅 손상 및 기판 탄 흔적. 부품 단종으로 수리 불가 안내', parts: [],
       tech, repairDate: y, status: 'done', doneAt: new Date(Date.now() - 864e5).toISOString(),
@@ -1659,7 +1657,7 @@ document.addEventListener('input', e => {
   if (t.dataset.field) {
     let v = t.value;
     if (t.dataset.field === 'serial') {
-      v = v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 4);
+      v = v.replace(/\D/g, '').slice(0, 4);
       if (t.value !== v) { const p = t.selectionStart; t.value = v; try { t.setSelectionRange(p, p); } catch {} }
       cur.serial = v;
       renderSerialCheck();
