@@ -440,3 +440,7 @@ details.card[open] summary::before { content: "▾ "; }
 /* ── PDF 만들 때 화면 밖에서 그림 ── */
 .pdf-stage { position: fixed; left: -10000px; top: 0; width: 760px; background: #fff; }
 .pdf-stage .report { border: 0; margin: 0; padding: 28px; }
+
+/* ── 제조년월 직접 입력 ── */
+.input-mfg { max-width: 12rem; letter-spacing: .12em; }
+.mfg-ok { color: var(--good); font-size: 1.05rem; }

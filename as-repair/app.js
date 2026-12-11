@@ -25,7 +25,7 @@ const RESULTS = [
   { key: 'ok', label: '이상 없음', tone: 'info', desc: '점검했는데 고장이 아니에요' },
   { key: 'parts', label: '부품 대기', tone: 'warn', desc: '부품이 와야 고칠 수 있어요' },
   { key: 'unfixable', label: '수리 불가', tone: 'bad', desc: '고칠 수 없어요' },
-  { key: 'cancel', label: '수리 취소', tone: 'gray', desc: '고객 요청 등으로 안 고쳐요' },
+  { key: 'cancel', label: '폐기', tone: 'gray', desc: '고치지 않고 폐기해요' },
 ];
 const resultOf = k => RESULTS.find(r => r.key === k);
 
@@ -198,12 +198,13 @@ async function ask(message, { ok = '확인', cancel = '취소', danger = false, 
 }
 const tell = (message, sub = '') => ask(message, { ok: '알겠어요', cancel: '', sub });
 
-function askText(title, { placeholder = '', value = '', ok = '넣기' } = {}) {
+function askText(title, { placeholder = '', value = '', ok = '넣기', numeric = false } = {}) {
   return new Promise(resolve => {
     let input;
     modal(`
       <p class="modal-msg">${esc(title)}</p>
-      <input class="input" id="ask-text" placeholder="${esc(placeholder)}" value="${esc(value)}" enterkeyhint="done" autocomplete="off">
+      <input class="input" id="ask-text" placeholder="${esc(placeholder)}" value="${esc(value)}" enterkeyhint="done" autocomplete="off"
+        ${numeric ? 'type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4"' : ''}>
       <div class="modal-btns">
         <button class="btn btn-ghost" data-close="no">취소</button>
         <button class="btn btn-primary" data-close="yes">${esc(ok)}</button>
@@ -456,7 +457,7 @@ function renderItem(id) {
 
       <h2 class="step"><span>1</span>제품 정보</h2>
       <section class="card" id="sec-serial">
-        <label class="label" for="f-serial">시리얼 번호 <em class="req">꼭 입력</em></label>
+        <label class="label" for="f-serial">시리얼 번호 <em class="req">필수</em></label>
         <p class="hint">제품 뒷면·옆면 스티커의 <b>S/N</b> 또는 <b>Serial No.</b></p>
         <input id="f-serial" class="input input-serial" data-field="serial" value="${esc(cur.serial)}"
           autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="여기를 눌러 입력">
@@ -464,9 +465,12 @@ function renderItem(id) {
         <label class="check"><input type="checkbox" id="f-noserial" ${cur.noSerial ? 'checked' : ''}><span>스티커가 없거나 읽을 수 없어요</span></label>
       </section>
       <section class="card" id="sec-mfg">
-        <div class="label">제조년월 <em class="req">꼭 입력</em></div>
-        <p class="hint">스티커의 <b>제조년월 · MFG · DATE</b></p>
-        <button class="picker-btn" data-act="pick-mfg" id="mfg-btn"></button>
+        <label class="label" for="f-mfg">제조년월 <em class="req">필수</em></label>
+        <p class="hint">스티커의 <b>제조년월 · MFG · DATE</b>를 숫자 4자리로 (예: 2302 → 23.02)</p>
+        <input id="f-mfg" class="input input-serial input-mfg" inputmode="numeric" maxlength="5" value="${mfgText(cur.mfg)}"
+          autocomplete="off" enterkeyhint="done" placeholder="예: 23.02">
+        <div id="mfg-check"></div>
+        <label class="check"><input type="checkbox" id="f-nomfg" ${cur.mfg === 'unknown' ? 'checked' : ''}><span>스티커가 없거나 읽을 수 없어요</span></label>
       </section>
       <section class="card" id="sec-acc">
         <div class="label">함께 들어온 부속품 <span class="opt">여러 개 골라도 돼요</span></div>
@@ -475,7 +479,7 @@ function renderItem(id) {
 
       <h2 class="step"><span>2</span>점검 결과</h2>
       <section class="card" id="sec-result">
-        <div class="label">처리 결과 <em class="req">꼭 선택</em></div>
+        <div class="label">처리 결과 <em class="req">필수</em></div>
         <div class="results" id="results"></div>
       </section>
       <section class="card" id="sec-causes">
@@ -514,7 +518,7 @@ function renderItem(id) {
         </div>
       </section>
 
-      <button class="btn btn-ghost btn-block danger-text" data-act="delete-item">이 제품 목록에서 지우기</button>
+      ${Settings.data.admin ? `<button class="btn btn-ghost btn-block danger-text" data-act="delete-item">이 제품 목록에서 지우기 <small>관리자</small></button>` : ''}
     </div>
     <div class="bottom-bar">
       <button class="btn btn-primary btn-xl btn-block" data-act="complete">${wasDone ? '고친 내용 저장하기' : '작성 완료'}</button>
@@ -524,6 +528,19 @@ function renderItem(id) {
   leaveHook = async () => { document.body.classList.remove('with-bottom-bar'); await prevLeave(); };
 
   $('#f-noserial').addEventListener('change', e => { cur.noSerial = e.target.checked; renderSerialCheck(); touch(); });
+  $('#f-mfg').addEventListener('input', e => {
+    const d = e.target.value.replace(/\D/g, '').slice(0, 4);
+    e.target.value = d.length > 2 ? d.slice(0, 2) + '.' + d.slice(2) : d;
+    cur.mfg = parseMfg(d);
+    renderMfg(d);
+    touch();
+  });
+  $('#f-nomfg').addEventListener('change', e => {
+    cur.mfg = e.target.checked ? 'unknown' : '';
+    if (e.target.checked) $('#f-mfg').value = '';
+    renderMfg($('#f-mfg').value.replace(/\D/g, ''));
+    touch();
+  });
   renderSerialCheck(); renderMfg(); renderAcc(); renderResults(); renderChips('causes'); renderChips('actions');
   renderParts(); renderPhotos();
 }
@@ -548,57 +565,26 @@ function renderSerialCheck() {
       </a>`).join('')}`;
 }
 
-function renderMfg() {
-  const btn = $('#mfg-btn');
-  if (!cur.mfg) btn.innerHTML = `<span class="ph">눌러서 고르기</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`;
-  else if (cur.mfg === 'unknown') btn.innerHTML = `<span>확인 불가</span><small>바꾸기</small>`;
-  else {
-    const [y, m] = cur.mfg.split('-').map(Number);
-    btn.innerHTML = `<span><b>${y}</b>년 <b>${m}</b>월</span><small>바꾸기</small>`;
-  }
-  btn.classList.toggle('filled', !!cur.mfg);
-}
-
-async function pickMfg() {
+// 제조년월: 숫자 4자리(YYMM)를 받아 'YYYY-MM'으로 저장
+function mfgText(m) { return m && m !== 'unknown' ? m.slice(2, 4) + '.' + m.slice(5, 7) : ''; }
+function parseMfg(d) {
+  if (d.length !== 4) return '';
+  const yy = +d.slice(0, 2), mm = +d.slice(2);
+  if (mm < 1 || mm > 12) return '';
   const now = new Date();
-  const years = Array.from({ length: 20 }, (_, i) => now.getFullYear() - i);
-  let year = cur.mfg && cur.mfg !== 'unknown' ? +cur.mfg.slice(0, 4) : null;
-  const v = await modal(`<div id="mfg-body"></div>`, {
-    sheet: true,
-    onOpen: (m, close) => {
-      const body = $('#mfg-body', m);
-      const showYears = () => {
-        body.innerHTML = `
-          <p class="modal-msg">① 제조 <b>연도</b>를 고르세요</p>
-          <div class="grid grid-4">${years.map(y => `<button class="pick ${y === year ? 'on' : ''}" data-y="${y}">${y}</button>`).join('')}</div>
-          <div class="modal-btns">
-            <button class="btn btn-ghost" data-close="unknown">확인 불가</button>
-            <button class="btn btn-ghost" data-close="">닫기</button>
-          </div>`;
-      };
-      const showMonths = () => {
-        const curM = cur.mfg && cur.mfg.startsWith(year + '-') ? +cur.mfg.slice(5, 7) : null;
-        body.innerHTML = `
-          <p class="modal-msg"><b>${year}년</b> ② <b>월</b>을 고르세요</p>
-          <div class="grid grid-4">${Array.from({ length: 12 }, (_, i) => i + 1).map(mm => {
-            const future = year === now.getFullYear() && mm > now.getMonth() + 1;
-            return `<button class="pick ${mm === curM ? 'on' : ''}" data-m="${mm}" ${future ? 'disabled' : ''}>${mm}월</button>`;
-          }).join('')}</div>
-          <div class="modal-btns">
-            <button class="btn btn-ghost" data-back-year>← 연도 다시 고르기</button>
-          </div>`;
-      };
-      body.addEventListener('click', e => {
-        const y = e.target.closest('[data-y]');
-        if (y) { year = +y.dataset.y; showMonths(); return; }
-        const mm = e.target.closest('[data-m]');
-        if (mm) { close(`${year}-${pad(mm.dataset.m)}`); return; }
-        if (e.target.closest('[data-back-year]')) showYears();
-      });
-      showYears();
-    },
-  });
-  if (v) { cur.mfg = v; renderMfg(); touch(); }
+  let y = 2000 + yy;
+  if (y > now.getFullYear()) y -= 100;  // 예: 98.05 → 1998년
+  return `${y}-${pad(mm)}`;
+}
+function renderMfg(d = cur.mfg && cur.mfg !== 'unknown' ? mfgText(cur.mfg).replace('.', '') : '') {
+  const el = $('#mfg-check');
+  if (!el) return;
+  $('#f-mfg').disabled = cur.mfg === 'unknown';
+  if (cur.mfg === 'unknown' || !d) { el.innerHTML = ''; return; }
+  if (d.length < 4) { el.innerHTML = `<p class="hint">숫자 4자리를 넣어 주세요 (지금 ${d.length}자리)</p>`; return; }
+  if (!cur.mfg) { el.innerHTML = `<p class="hint danger-text">월은 01 ~ 12 사이로 넣어 주세요</p>`; return; }
+  const [y, m] = cur.mfg.split('-').map(Number);
+  el.innerHTML = `<p class="hint mfg-ok">✓ <b>${y}년 ${m}월</b></p>`;
 }
 
 function renderAcc() {
@@ -653,7 +639,7 @@ function renderParts() {
     <div class="part-row">
       ${p.custom ? `<input class="input" data-part="${i}" value="${esc(p.name)}" placeholder="부품 이름 입력" autocomplete="off">` : `<div class="part-name">${esc(p.name)}</div>`}
       <div class="stepper">
-        <button data-act="qty" data-i="${i}" data-d="-1" aria-label="${p.qty > 1 ? '수량 줄이기' : '부품 지우기'}">${p.qty > 1 ? '−' : '🗑'}</button>
+        <button data-act="qty" data-i="${i}" data-d="-1" aria-label="${p.qty > 1 ? '수량 줄이기' : '부품 빼기'}">−</button>
         <b>${p.qty}</b>
         <button data-act="qty" data-i="${i}" data-d="1" aria-label="수량 늘리기">＋</button>
       </div>
@@ -832,7 +818,7 @@ function renderAddForm(id) {
         <input class="input" id="a-name" value="${esc(it?.name)}" placeholder="예: 홍*동">
         <label class="label" for="a-phone">전화번호 가운데 4자리</label>
         <input class="input" id="a-phone" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="${esc(it?.phone4)}" placeholder="예: 1234">
-        <label class="label" for="a-model">모델명 <em class="req">꼭 입력</em></label>
+        <label class="label" for="a-model">모델명 <em class="req">필수</em></label>
         <input class="input" id="a-model" value="${esc(it?.model)}" placeholder="예: WM-1234" autocapitalize="characters">
         <label class="label" for="a-sym">접수 증상</label>
         <textarea class="input" id="a-sym" rows="3" placeholder="예: 탈수가 안 돼요">${esc(it?.symptom)}</textarea>
@@ -1139,6 +1125,12 @@ function renderMore() {
 
       <h2 class="step plain">설정</h2>
       <section class="card">
+        <div class="label">관리자 모드 <span class="opt">이 기기에서만 · 제품 지우기 버튼이 보여요</span></div>
+        ${Settings.data.admin
+          ? `<p class="notice">🔓 관리자 모드가 <b>켜져</b> 있어요.</p><button class="btn btn-ghost btn-lg btn-block" data-act="admin-off">관리자 모드 끄기</button>`
+          : `<button class="btn btn-ghost btn-lg btn-block" data-act="admin-on">🔒 관리자 모드 켜기</button>`}
+      </section>
+      <section class="card">
         <div class="label">글자 크기</div>
         <div class="seg seg-3">
           ${[['m', '보통'], ['l', '크게'], ['xl', '아주 크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}">${l}</button>`).join('')}
@@ -1229,7 +1221,7 @@ function renderShip(id) {
         ${(it.accessories || []).length ? `<div class="chips">${it.accessories.map(a => `<span class="chip big static">${esc(a)}</span>`).join('')}</div>` : '<p class="hint">입고 때 체크한 부속품이 없어요.</p>'}
       </section>
       <section class="card" id="sec-cost">
-        <div class="label">수리비 <em class="req">꼭 선택</em></div>
+        <div class="label">수리비 <em class="req">필수</em></div>
         <div class="seg" id="cost-seg"></div>
       </section>
       <a class="btn btn-ghost btn-lg btn-block" href="#/report/${it.id}">📄 수리 내역서 보기</a>
@@ -1408,6 +1400,26 @@ const actions = {
     state.query = ''; const q = $('#q'); q.value = ''; q.focus(); $('[data-act=clear-q]').hidden = true;
     if (location.hash.startsWith('#/ship')) renderShipCards(); else renderCards(location.hash.includes('done') ? 'done' : 'todo');
   },
+  'admin-on': async () => {
+    const pinHash = async v => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('as-admin|' + v)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
+    if (!Settings.data.adminPin) {
+      const a = await askText('관리자 비밀번호로 쓸 숫자 4자리를 정해 주세요', { placeholder: '숫자 4자리', ok: '다음', numeric: true });
+      if (a == null) return;
+      if (!/^\d{4}$/.test(a)) return tell('숫자 4자리로 넣어 주세요.');
+      const b = await askText('한 번 더 넣어 주세요', { placeholder: '숫자 4자리', ok: '정하기', numeric: true });
+      if (b == null) return;
+      if (a !== b) return tell('두 번 넣은 숫자가 달라요. 다시 해 주세요.');
+      Settings.set('adminPin', await pinHash(a));
+    } else {
+      const v = await askText('관리자 비밀번호 4자리', { placeholder: '숫자 4자리', ok: '켜기', numeric: true });
+      if (v == null) return;
+      if (await pinHash(v) !== Settings.data.adminPin) return tell('비밀번호가 맞지 않아요.');
+    }
+    Settings.set('admin', true);
+    toast('관리자 모드를 켰어요', 'ok');
+    renderMore();
+  },
+  'admin-off': () => { Settings.set('admin', false); toast('관리자 모드를 껐어요'); renderMore(); },
   'go-todo': () => { state.filter = 'all'; state.batch = 'all'; state.query = ''; go('#/todo'); },
   'open-ship': el => go('#/shipitem/' + el.dataset.id),
   'ship-cost': async el => {
@@ -1492,7 +1504,6 @@ const actions = {
     if (list.length) downloadPDF(list, `수리내역서_${date}_${list.length}장.pdf`);
   },
   filter: el => { state.filter = el.dataset.f; renderCards('todo'); },
-  'pick-mfg': pickMfg,
   result: el => { cur.result = el.dataset.k; renderResults(); touch(); },
   chip: el => {
     const f = el.dataset.field, v = el.dataset.v;
@@ -1548,6 +1559,7 @@ const actions = {
   'view-photo': el => modal(`<img class="photo-full" src="${el.src}" alt=""><div class="modal-btns"><button class="btn btn-primary" data-close="">닫기</button></div>`),
   complete,
   'delete-item': async () => {
+    if (!Settings.data.admin) return;
     if (!await ask(`<b>${esc(cur.name)}</b> · ${esc(cur.model)}<br>이 제품을 목록에서 지울까요?`, { ok: '지우기', danger: true, sub: '작성한 수리 기록도 함께 지워져요.' })) return;
     const id = cur.id;
     clearTimeout(saveTimer); saveTimer = null;
