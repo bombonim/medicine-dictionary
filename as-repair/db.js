@@ -1,10 +1,10 @@
-// IndexedDB 저장소 (이 기기 안에만 저장)
+// IndexedDB 저장소: 서버 기록의 사본 (인터넷이 끊겨도 보고 쓸 수 있게)
 // items: 입고된 제품 한 건 = 수리 기록 한 건
 // batches: 엑셀 한 번 불러온 묶음
 // photos: 수리 사진 (Blob)
 const DB = (() => {
   const NAME = 'as-repair';
-  const VERSION = 1;
+  const VERSION = 2;
   let dbp = null;
 
   function open() {
@@ -18,6 +18,8 @@ const DB = (() => {
           s.createIndex('batchId', 'batchId');
         }
         if (!db.objectStoreNames.contains('batches')) db.createObjectStore('batches', { keyPath: 'id' });
+        // 아직 서버에 못 보낸 것 (인터넷이 끊겼을 때)
+        if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('photos')) {
           const s = db.createObjectStore('photos', { keyPath: 'id' });
           s.createIndex('itemId', 'itemId');
@@ -55,5 +57,5 @@ const DB = (() => {
   // 저장 공간이 부족할 때 브라우저가 지우지 않도록 요청
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
-  return { items: api('items'), batches: api('batches'), photos: api('photos') };
+  return { items: api('items'), batches: api('batches'), photos: api('photos'), outbox: api('outbox') };
 })();

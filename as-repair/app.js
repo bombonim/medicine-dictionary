@@ -56,6 +56,10 @@ const Settings = {
       localStorage.setItem('as-settings', JSON.stringify(this.data));
     }
     if (!['xs', 's', 'm', 'l', 'xl'].includes(this.data.fontSize)) this.data.fontSize = 'm';
+    // 예전 기기별 이니셜 · 관리자 비밀번호는 서버 계정으로 바뀌어서 지움
+    delete this.data.tech; delete this.data.admin; delete this.data.adminPin;
+    Object.defineProperty(this.data, 'tech', { get: () => Cloud.me?.ini || '', enumerable: false });
+    Object.defineProperty(this.data, 'admin', { get: () => Cloud.me?.role === 'admin', enumerable: false });
     document.documentElement.dataset.fs = this.data.fontSize;
   },
   set(k, v) {
@@ -77,7 +81,10 @@ function modelInfo(model) {
   return Settings.data.models.filter(m => { const mk = modelKey(m.model); return mk.length >= 3 && k.startsWith(mk); })
     .sort((a, b) => modelKey(b.model).length - modelKey(a.model).length)[0] || null;
 }
-const saveModels = () => Settings.set('models', Settings.data.models);
+const saveModels = () => {
+  Settings.set('models', Settings.data.models);
+  Cloud.saveSetting('models', Settings.data.models).catch(e => toast(e.message || '모델 목록을 서버에 저장하지 못했어요', 'bad'));
+};
 const modelLink = model => `#/model/${encodeURIComponent((modelInfo(model) || { model }).model)}`;
 
 // ───────────────────────── 상태 ─────────────────────────
@@ -149,12 +156,14 @@ function normItem(it) {
   return n;
 }
 
+// 저장: 기기 사본에 먼저 넣고 서버로 보냄. 인터넷이 끊겼으면 연결될 때 보냄
 async function saveItem(it) {
   it.updatedAt = new Date().toISOString();
   const i = state.items.findIndex(x => x.id === it.id);
   if (i >= 0) state.items[i] = it; else state.items.push(it);
   await DB.items.put(it);
   updateCounts();
+  return Cloud.pushItem(state, it.id);
 }
 
 function sortItems(list) {
@@ -292,9 +301,9 @@ async function route() {
   $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.toggle('with-tabbar', !!tab);
   setBack(null);
-  $('#btn-me').hidden = !tab || !Settings.data.tech;
+  $('#btn-me').hidden = !tab || !Cloud.me;
   $('#me-ini').textContent = Settings.data.tech;
-  if (!Settings.data.tech) return renderSetup();
+  if (!Cloud.me) return renderLogin();
   try {
     switch (page) {
       case 'done': return await renderList('done');
@@ -303,6 +312,7 @@ async function route() {
       case 'ship': return await renderShipList();
       case 'shipitem': return await renderShip(id);
       case 'models': return await renderModels();
+      case 'staff': return await renderStaff();
       case 'me': return await renderMe();
       case 'team': return await renderTeam();
       case 'model': return await renderModelEdit(decodeURIComponent(id || ''));
@@ -321,31 +331,55 @@ async function route() {
 }
 
 const normIni = v => String(v || '').toUpperCase().replace(/\s+/g, '').slice(0, 6);
-function renderSetup() {
+let loginMsg = '';
+async function renderLogin() {
   $('#tabbar').hidden = true;
   document.body.classList.remove('with-tabbar');
-  setTitle('처음 시작');
+  $('#btn-me').hidden = true;
+  setBack(null);
+  setTitle('로그인');
+  $('#view').innerHTML = `<div class="empty">서버에 연결하는 중이에요…</div>`;
+  let first = false;
+  try { first = !(await Cloud.fn('status')).hasStaff; } catch { /* 연결 안 되면 일반 로그인 화면 */ }
   $('#view').innerHTML = `
-    <form class="page" id="setup-form" autocomplete="off">
+    <form class="page" id="login-form" autocomplete="off">
       <div class="welcome">
-        <div class="welcome-icon">👋</div>
-        <h2>내 이니셜을 넣어 주세요</h2>
-        <p>수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.<br>한 번 정하면 관리자만 바꿀 수 있어요.</p>
+        <div class="welcome-icon">${first ? '👑' : '🔐'}</div>
+        <h2>${first ? '첫 관리자 만들기' : '로그인'}</h2>
+        <p>${first ? '아직 직원이 한 명도 없어요.<br>먼저 <b>관리자</b> 계정을 만들어 주세요. 다른 직원은 관리자가 만들어요.' : '이니셜과 비밀번호 4자리를 넣어 주세요.<br>이 기기에서는 다음부터 자동으로 들어가요.'}</p>
       </div>
+      ${loginMsg ? `<div class="banner warn">${esc(loginMsg)}</div>` : ''}
       <section class="card">
-        <label class="label" for="setup-ini">내 이니셜 <em class="req">필수</em></label>
-        <input class="input input-serial" id="setup-ini" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="예: KJS">
+        <label class="label" for="l-ini">이니셜</label>
+        <input class="input input-serial" id="l-ini" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="예: KJS" autocomplete="username">
+        <label class="label" for="l-pin">비밀번호 <span class="opt">숫자 4자리</span></label>
+        <input class="input input-serial input-pin" id="l-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="${first ? 'new-password' : 'current-password'}">
+        ${first ? `<label class="label" for="l-pin2">비밀번호 한 번 더</label>
+        <input class="input input-serial input-pin" id="l-pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="new-password">` : ''}
       </section>
-      <button class="btn btn-primary btn-xl btn-block" type="submit">시작하기</button>
+      <button class="btn btn-primary btn-xl btn-block" type="submit">${first ? '관리자 만들고 시작하기' : '들어가기'}</button>
     </form>`;
-  $('#setup-form').addEventListener('submit', async e => {
+  loginMsg = '';
+  $$('.input-pin').forEach(el => el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, 4); }));
+  const form = $('#login-form');
+  form.addEventListener('submit', async e => {
     e.preventDefault();
-    const v = normIni($('#setup-ini').value);
-    if (!v) { toast('이니셜을 넣어 주세요', 'bad'); return; }
-    if (!await ask(`담당 기사를 <b>${esc(v)}</b>(으)로 정할까요?`, { ok: '네, 정할게요', sub: '나중에는 관리자만 바꿀 수 있어요.' })) return;
-    Settings.set('tech', v);
-    toast(`${v}님, 반가워요`, 'ok');
-    route();
+    const btn = form.querySelector('button[type=submit]');
+    if (btn.disabled) return;
+    const ini = normIni($('#l-ini').value), pin = $('#l-pin').value;
+    if (!ini) { toast('이니셜을 넣어 주세요', 'bad'); return $('#l-ini').focus(); }
+    if (!/^\d{4}$/.test(pin)) { toast('비밀번호는 숫자 4자리예요', 'bad'); return $('#l-pin').focus(); }
+    if (first && pin !== $('#l-pin2').value) { toast('두 번 넣은 비밀번호가 달라요', 'bad'); return $('#l-pin2').focus(); }
+    btn.disabled = true;
+    try {
+      await (first ? Cloud.bootstrap(ini, pin) : Cloud.login(ini, pin));
+      toast(`${Cloud.me.ini}님, 반가워요`, 'ok');
+      await startSession(true);
+    } catch (err) {
+      btn.disabled = false;
+      $('#l-pin').value = '';
+      tell(Cloud.isNetErr(err) ? '인터넷에 연결되지 않았어요.' : esc(err.message || '로그인하지 못했어요.'), Cloud.isNetErr(err) ? '와이파이나 데이터를 확인하고 다시 해 주세요.' : '');
+    }
   });
 }
 
@@ -401,6 +435,10 @@ function renderList(kind) {
   setTitle(kind === 'done' ? '수리 완료' : kind === 'in' ? '입고' : '수리 대기');
   const main = $('#view');
   const batches = [...state.batches].sort((a, b) => b.importedAt.localeCompare(a.importedAt));
+  if (!state.items.length && state.loading) {
+    main.innerHTML = `<div class="empty">서버에서 기록을 불러오는 중이에요…</div>`;
+    return;
+  }
   if (!state.items.length) {
     main.innerHTML = `
       <div class="welcome">
@@ -409,7 +447,7 @@ function renderList(kind) {
         <p>물류팀에서 받은 <b>엑셀 파일</b>을 불러오면<br>제품 목록이 여기에 나와요.</p>
         <button class="btn btn-primary btn-xl" data-act="import">엑셀 입고리스트 불러오기</button>
         <button class="btn btn-ghost btn-xl" data-act="add">한 건 직접 입력하기</button>
-        <button class="btn btn-link" data-act="sample">연습용 예시로 먼저 해보기</button>
+        ${Settings.data.admin ? `<button class="btn btn-link" data-act="sample">연습용 예시로 먼저 해보기</button>` : ''}
       </div>`;
     return;
   }
@@ -666,7 +704,11 @@ function parseMfg(d) {
   if (mm < 1 || mm > 12) return '';
   const now = new Date();
   let y = 2000 + yy;
-  if (y > now.getFullYear()) y -= 100;  // 예: 98.05 → 1998년
+  if (y > now.getFullYear()) {
+    if (yy < 70) return '';   // 예: 27.01 → 아직 안 온 해라 잘못 넣은 것
+    y -= 100;                 // 예: 98.05 → 1998년
+  }
+  if (y === now.getFullYear() && mm > now.getMonth() + 1) return '';
   return `${y}-${pad(mm)}`;
 }
 function renderMfg(d = cur.mfg && cur.mfg !== 'unknown' ? mfgText(cur.mfg).replace('.', '') : '') {
@@ -675,7 +717,7 @@ function renderMfg(d = cur.mfg && cur.mfg !== 'unknown' ? mfgText(cur.mfg).repla
   $('#f-mfg').disabled = cur.mfg === 'unknown';
   if (cur.mfg === 'unknown' || !d) { el.innerHTML = ''; return; }
   if (d.length < 4) { el.innerHTML = `<p class="hint">숫자 4자리를 넣어 주세요 (지금 ${d.length}자리)</p>`; return; }
-  if (!cur.mfg) { el.innerHTML = `<p class="hint danger-text">월은 01 ~ 12 사이로 넣어 주세요</p>`; return; }
+  if (!cur.mfg) { el.innerHTML = `<p class="hint danger-text">${+d.slice(2) < 1 || +d.slice(2) > 12 ? '월은 01 ~ 12 사이로 넣어 주세요' : '아직 오지 않은 날짜예요. 다시 확인해 주세요'}</p>`; return; }
   const [y, m] = cur.mfg.split('-').map(Number);
   el.innerHTML = `<p class="hint mfg-ok">✓ <b>${y}년 ${m}월</b></p>`;
 }
@@ -755,8 +797,11 @@ function renderParts() {
 const photoURLs = new Map();
 async function photoURL(pid) {
   if (photoURLs.has(pid)) return photoURLs.get(pid);
-  const p = await DB.photos.get(pid);
-  if (!p) return '';
+  let p = await DB.photos.get(pid);
+  if (!p) {
+    // 다른 기기에서 찍은 사진은 서버에서 받아서 이 기기에 보관
+    try { const blob = await Cloud.downloadPhoto(pid); p = { id: pid, blob }; await DB.photos.put(p); } catch { return ''; }
+  }
   const u = URL.createObjectURL(p.blob);
   photoURLs.set(pid, u);
   return u;
@@ -970,6 +1015,8 @@ function renderAddForm(id) {
   ub.addEventListener('click', () => { const on = !ub.classList.contains('on'); ub.classList.toggle('on', on); ub.setAttribute('aria-pressed', on); });
   $('#add-form').addEventListener('submit', async e => {
     e.preventDefault();
+    const sbtn = $('#add-form button[type=submit]');
+    if (sbtn.disabled) return;
     const model = $('#a-model').value.trim();
     if (!model) { toast('모델명을 입력해 주세요', 'bad'); $('#a-model').focus(); return; }
     const fields = {
@@ -979,6 +1026,8 @@ function renderAddForm(id) {
       symptom: $('#a-sym').value.trim(),
       urgent: ub.classList.contains('on'),
     };
+    sbtn.disabled = true;
+    try {
     if (it) {
       await saveItem({ ...it, ...fields });
       toast('고쳤어요');
@@ -987,6 +1036,7 @@ function renderAddForm(id) {
       let b = state.batches.find(x => x.manual && x.date === today());
       if (!b) {
         b = { id: uid(), label: `${shortDate(today())} 직접 입력`, manual: true, date: today(), importedAt: new Date().toISOString(), fileName: '' };
+        await Cloud.saveBatch(b);
         state.batches.push(b);
         await DB.batches.put(b);
       }
@@ -997,6 +1047,11 @@ function renderAddForm(id) {
       // 직접 입력한 건은 다음 화면에서 바로 수리 기록 작성
       history.replaceState(null, '', '#/in');
       go(`#/item/${n.id}`);
+    }
+    } catch (err) {
+      console.error(err);
+      sbtn.disabled = false;
+      tell('저장하지 못했어요.', esc(err.message || ''));
     }
   });
 }
@@ -1080,16 +1135,34 @@ function renderImport() {
   });
 }
 
+let importing = false;
 async function doImport() {
   const pi = state.pendingImport;
-  if (!pi || !pi.fresh.length) return;
+  if (!pi || !pi.fresh.length || importing) return;
+  importing = true;
+  const btn = $('[data-act=do-import]');
+  if (btn) { btn.disabled = true; btn.textContent = '서버에 올리는 중…'; }
   const now = new Date().toISOString();
   const b = { id: uid(), label: $('#batch-label').value.trim() || `${shortDate(today())} 입고`, fileName: pi.fileName, importedAt: now, date: today() };
-  const items = pi.fresh.map((r, i) => blankItem({ ...r, batchId: b.id, seq: i + 1 }));
+  let items = pi.fresh.map((r, i) => blankItem({ ...r, batchId: b.id, seq: i + 1 }));
+  try {
+    await Cloud.saveBatch(b);
+    const ok = new Set();
+    for (let i = 0; i < items.length; i += 500) (await Cloud.insertItems(items.slice(i, i + 500))).forEach(id => ok.add(id));
+    items = items.filter(x => ok.has(x.id));
+    items.forEach(x => { x._v = 1; Cloud.setBase(x.id, x); });
+  } catch (e) {
+    console.error(e);
+    importing = false;
+    if (btn) { btn.disabled = false; btn.textContent = '추가하기'; }
+    return tell('서버에 올리지 못했어요.', esc(e.message || '') + '<br>인터넷 연결을 확인하고 다시 해 주세요.');
+  }
+  importing = false;
   await DB.batches.put(b);
   await DB.items.putMany(items);
-  state.batches.push(b);
-  state.items.push(...items);
+  if (!state.batches.some(x => x.id === b.id)) state.batches.push(b);
+  const have = new Set(state.items.map(x => x.id));
+  state.items.push(...items.filter(x => !have.has(x.id)));
   state.pendingImport = null;
   state.batch = b.id;
   state.filters = { in: 'all', todo: 'all' };
@@ -1110,10 +1183,11 @@ const SAMPLE_MODELS = [
 
 async function addSample() {
   // 이전 연습용 예시는 지우고 새로 넣음
+  if (!Settings.data.admin) return;
   const old = state.batches.filter(b => b.sample);
   if (old.length) {
-    await deleteItems(state.items.filter(x => old.some(b => b.id === x.batchId)).map(x => x.id));
-    for (const b of old) await DB.batches.remove(b.id);
+    for (const b of old) { await Cloud.deleteBatch(b.id); await DB.batches.remove(b.id); }
+    await deleteItems(state.items.filter(x => old.some(b => b.id === x.batchId)).map(x => x.id), { server: false });
     state.batches = state.batches.filter(b => !b.sample);
   }
   SAMPLE_MODELS.forEach(m => { if (!modelExact(m.model)) Settings.data.models.push(JSON.parse(JSON.stringify(m))); });
@@ -1145,6 +1219,9 @@ async function addSample() {
       shipped: true, shipDate: t, shippedAt: new Date().toISOString(), costType: 'free' }],
   ];
   const items = rows.map(([f], i) => blankItem({ ...f, batchId: b.id, seq: i + 1, extra: { 접수번호: `연습-${i + 1}` } }));
+  await Cloud.saveBatch(b);
+  await Cloud.insertItems(items);
+  items.forEach(x => { x._v = 1; Cloud.setBase(x.id, x); });
   await DB.batches.put(b);
   await DB.items.putMany(items);
   state.batches.push(b);
@@ -1198,33 +1275,35 @@ const blobToDataURL = b => new Promise(r => { const f = new FileReader(); f.onlo
 const dataURLToBlob = async u => (await fetch(u)).blob();
 
 async function backup() {
-  toast('백업 파일을 만드는 중이에요…');
-  const photos = await DB.photos.all();
+  // 사진은 서버에 있고, 넣으면 파일이 너무 커져서(수백 MB) 만들지 못할 수 있어 뺌
+  const strip = x => { const o = { ...x }; delete o._v; return o; };
   const data = {
-    app: 'as-repair', version: 1, exportedAt: new Date().toISOString(),
-    settings: Settings.data, batches: state.batches, items: state.items,
-    photos: await Promise.all(photos.map(async p => ({ id: p.id, itemId: p.itemId, data: await blobToDataURL(p.blob) }))),
+    app: 'as-repair', version: 2, exportedAt: new Date().toISOString(), by: Settings.data.tech,
+    models: Settings.data.models, batches: state.batches.map(strip), items: state.items.map(strip),
   };
   saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `AS수리내역_백업_${today()}.json`);
+  toast('백업 파일을 저장했어요 (사진 제외)', 'ok');
 }
 
+// 백업 불러오기 (관리자): 서버에 없는 기록만 새로 넣음. 이미 있거나 지운 기록은 건드리지 않음
 async function restore() {
+  if (!Settings.data.admin) return;
   const file = await pickFile('file-backup');
   if (!file) return;
   let data;
   try { data = JSON.parse(await file.text()); } catch { return tell('백업 파일이 아니에요.'); }
-  if (data.app !== 'as-repair') return tell('이 앱의 백업 파일이 아니에요.');
-  const ok = await ask(`백업의 ${data.items.length}건을 합칠까요?`, { sub: '같은 기록은 더 최근에 고친 쪽을 남겨요. 지금 기록은 지워지지 않아요.', ok: '합치기' });
-  if (!ok) return;
-  const mine = new Map(state.items.map(x => [x.id, x]));
-  const items = data.items.filter(x => !mine.has(x.id) || (x.updatedAt || '') > (mine.get(x.id).updatedAt || ''));
-  const batches = data.batches.filter(x => !batchOf(x.id));
-  const photos = await Promise.all((data.photos || []).map(async p => ({ id: p.id, itemId: p.itemId, blob: await dataURLToBlob(p.data) })));
-  await DB.batches.putMany(batches);
-  await DB.items.putMany(items);
-  await DB.photos.putMany(photos);
-  await loadAll();
-  toast(`${items.length}건을 합쳤어요`, 'ok');
+  if (data.app !== 'as-repair' || !Array.isArray(data.items)) return tell('이 앱의 백업 파일이 아니에요.');
+  const have = new Set(state.items.map(x => x.id));
+  const items = data.items.filter(x => x && x.id && !have.has(x.id));
+  if (!items.length) return tell('새로 넣을 기록이 없어요.', '백업의 기록이 모두 이미 서버에 있어요.');
+  if (!await ask(`서버에 없는 기록 ${items.length}건을 넣을까요?`, { sub: '이미 있는 기록과 지운 기록은 그대로 둬요.', ok: '넣기' })) return;
+  toast('서버에 올리는 중이에요…');
+  const bIds = new Set(items.map(x => x.batchId));
+  for (const b of (data.batches || []).filter(b => bIds.has(b.id) && !batchOf(b.id))) await Cloud.saveBatch(b);
+  let n = 0;
+  for (let i = 0; i < items.length; i += 500) n += (await Cloud.insertItems(items.slice(i, i + 500))).length;
+  await syncNow();
+  toast(`${n}건을 넣었어요`, 'ok');
   route();
 }
 
@@ -1270,21 +1349,17 @@ function renderMore() {
 
       <h2 class="step plain">설정</h2>
       <section class="card">
-        <div class="label">관리자 모드 <span class="opt">이 기기에서만 · 지우기 버튼들이 보여요</span></div>
-        ${Settings.data.admin
-          ? `<p class="notice">🔓 관리자 모드가 <b>켜져</b> 있어요.</p><button class="btn btn-ghost btn-lg btn-block" data-act="admin-off">관리자 모드 끄기</button>`
-          : `<button class="btn btn-ghost btn-lg btn-block" data-act="admin-on">🔒 관리자 모드 켜기</button>`}
+        <div class="label">내 계정</div>
+        <div class="tech-fixed">${esc(Settings.data.tech) || '-'} <small>${Settings.data.admin ? '관리자' : '기사'}</small></div>
+        <p class="hint">수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.${Settings.data.admin ? '' : ' 이니셜은 관리자가 바꿀 수 있어요.'}</p>
+        ${Settings.data.admin ? `<a class="btn btn-primary btn-lg btn-block" href="#/staff">👥 직원 관리 <small>추가 · 비밀번호 · 막기</small></a>` : ''}
+        <button class="btn btn-ghost btn-lg btn-block" data-act="logout">로그아웃</button>
       </section>
       <section class="card">
         <div class="label">글자 크기</div>
         <div class="seg seg-5">
           ${[['xs', '아주<br>작게'], ['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '아주<br>크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}" aria-pressed="${fs === k}">${l}</button>`).join('')}
         </div>
-        <div class="label">담당 기사 <span class="opt">새 기록에 자동으로 들어가요</span></div>
-        <div class="tech-fixed">${esc(Settings.data.tech) || '-'}</div>
-        ${Settings.data.admin
-          ? `<button class="btn btn-ghost btn-lg btn-block" data-act="tech-change">담당 기사 바꾸기 <small>관리자 · 이전 기록도 함께 바뀌어요</small></button>`
-          : `<p class="hint">바꾸려면 관리자 모드를 켜 주세요.</p>`}
       </section>
       <section class="card">
         <div class="label">모델별 부속품 · 부품</div>
@@ -1294,15 +1369,15 @@ function renderMore() {
 
       <h2 class="step plain">백업</h2>
       <section class="card">
-        <p class="notice">기록은 <b>이 기기 안에만</b> 저장돼요. 기기를 바꾸거나 인터넷 기록을 지우기 전에 백업 파일을 만들어 두세요.</p>
+        <p class="notice">기록은 <b>서버</b>에 저장돼서 모든 직원이 같은 내용을 봐요. 백업 파일은 만일을 위한 사본이에요 (사진은 빠져요).</p>
         <div class="row2">
           <button class="btn btn-ghost btn-lg" data-act="backup">백업 파일 만들기</button>
-          <button class="btn btn-ghost btn-lg" data-act="restore">백업 불러오기</button>
+          ${Settings.data.admin ? `<button class="btn btn-ghost btn-lg" data-act="restore">백업 불러오기</button>` : ''}
         </div>
         ${Settings.data.admin ? `<button class="btn btn-ghost btn-block danger-text" data-act="wipe">모든 기록 지우기 <small>관리자</small></button>` : ''}
       </section>
-      <button class="btn btn-link btn-block" data-act="sample">${state.batches.some(b => b.sample) ? '연습용 예시 새로 넣기' : '연습용 예시 넣기'}</button>
-      <p class="ver">AS 수리내역 · 오프라인에서도 쓸 수 있어요</p>
+      ${Settings.data.admin ? `<button class="btn btn-link btn-block" data-act="sample">${state.batches.some(b => b.sample) ? '연습용 예시 새로 넣기' : '연습용 예시 넣기'} <small>관리자 · 모든 직원에게 보여요</small></button>` : ''}
+      <p class="ver">AS 수리내역 · 서버에 저장돼요 · 인터넷이 잠깐 끊겨도 쓸 수 있어요</p>
     </div>`;
 }
 
@@ -1507,7 +1582,7 @@ function renderTeam() {
   const months = techs.length ? Math.max(...techs.map(t => Math.max(...buckets(of(t), 'month', 6).map(b => b.n)))) : 1;
   $('#view').innerHTML = `
     <div class="page">
-      <p class="notice">이 기기에 있는 기록만 계산해요. 다른 기사 기기의 기록은 그 기기에서 <b>백업 파일 만들기</b> → 이 기기에서 <b>백업 불러오기</b>로 합치면 함께 보여요.</p>
+      <p class="notice">서버에 저장된 모든 직원의 기록으로 계산해요.</p>
       ${techs.length ? `
       <section class="card">
         <div class="label">기사별 수리 건수</div>
@@ -1539,6 +1614,63 @@ function renderTeam() {
 }
 
 // ───────────────────────── 모델별 부속품 · 부품 ─────────────────────────
+// ───────────────────────── 직원 관리 (관리자) ─────────────────────────
+async function renderStaff() {
+  setTitle('직원 관리');
+  setBack('#/more', '설정');
+  if (!Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/more'); }
+  $('#view').innerHTML = `<div class="empty">불러오는 중이에요…</div>`;
+  let list = [];
+  try { list = (await Cloud.fn('list')).staff || []; } catch (e) {
+    $('#view').innerHTML = `<div class="empty">${esc(Cloud.isNetErr(e) ? '인터넷에 연결되지 않았어요.' : e.message)}</div>`;
+    return;
+  }
+  const now = Date.now();
+  const cnt = ini => state.items.filter(x => x.tech === ini && x.status === 'done').length;
+  $('#view').innerHTML = `
+    <div class="page">
+      <button class="btn btn-primary btn-xl btn-block" data-act="staff-add">＋ 직원 추가</button>
+      <p class="hint">직원은 <b>이니셜 + 비밀번호 4자리</b>로 로그인해요. 퇴사하거나 휴대폰을 잃어버리면 <b>막기</b>를 눌러 주세요. 그 계정으로 로그인한 기기에서 바로 못 써요.</p>
+      <ul class="staff-list">
+        ${list.map(s => {
+          const locked = s.locked_until && new Date(s.locked_until).getTime() > now;
+          const self = s.id === Cloud.me.id;
+          return `<li class="card staff ${s.active ? '' : 'off'}">
+            <div class="staff-head">
+              <b class="staff-ini">${esc(s.ini)}</b>
+              <span class="badge tone-${s.role === 'admin' ? 'accent' : 'gray'}">${s.role === 'admin' ? '관리자' : '기사'}</span>
+              ${s.active ? '' : '<span class="badge tone-bad">막힘</span>'}
+              ${locked ? '<span class="badge tone-warn">비밀번호 잠김</span>' : ''}
+              ${self ? '<span class="badge tone-info">나</span>' : ''}
+            </div>
+            <small>수리 완료 ${cnt(s.ini)}건 · 마지막 로그인 ${s.last_login_at ? esc(fmtWhen(s.last_login_at)) : '없음'}</small>
+            <div class="staff-btns">
+              <button class="btn btn-ghost btn-small" data-act="staff-pin" data-id="${s.id}" data-ini="${esc(s.ini)}">비밀번호 다시 정하기</button>
+              <button class="btn btn-ghost btn-small" data-act="staff-rename" data-id="${s.id}" data-ini="${esc(s.ini)}">이니셜 바꾸기</button>
+              ${locked ? `<button class="btn btn-ghost btn-small" data-act="staff-unlock" data-id="${s.id}">잠김 풀기</button>` : ''}
+              ${self ? '' : `<button class="btn btn-ghost btn-small" data-act="staff-role" data-id="${s.id}" data-role="${s.role === 'admin' ? 'tech' : 'admin'}" data-ini="${esc(s.ini)}">${s.role === 'admin' ? '기사로 바꾸기' : '관리자로 바꾸기'}</button>
+              <button class="btn btn-ghost btn-small ${s.active ? 'danger-text' : ''}" data-act="staff-active" data-id="${s.id}" data-on="${s.active ? '0' : '1'}" data-ini="${esc(s.ini)}">${s.active ? '막기' : '다시 쓰게 하기'}</button>`}
+            </div>
+          </li>`;
+        }).join('')}
+      </ul>
+    </div>`;
+}
+
+async function askPin(title) {
+  const a = await askText(title, { placeholder: '숫자 4자리', ok: '다음', numeric: true });
+  if (a == null) return null;
+  if (!/^\d{4}$/.test(a)) { tell('비밀번호는 숫자 4자리로 넣어 주세요.'); return null; }
+  const b = await askText('한 번 더 넣어 주세요', { placeholder: '숫자 4자리', ok: '정하기', numeric: true });
+  if (b == null) return null;
+  if (a !== b) { tell('두 번 넣은 숫자가 달라요. 다시 해 주세요.'); return null; }
+  return a;
+}
+async function staffCall(action, body, okMsg) {
+  try { const r = await Cloud.fn(action, body); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg, 'ok'); return r; }
+  catch (e) { tell(Cloud.isNetErr(e) ? '인터넷에 연결되지 않았어요.' : esc(e.message)); return null; }
+}
+
 function renderModels() {
   setTitle('모델별 부속품·부품');
   setBack('#/more', '설정');
@@ -1669,9 +1801,12 @@ async function downloadPDF(items, filename) {
   }
 }
 
-async function deleteItems(ids) {
+async function deleteItems(ids, { server = true } = {}) {
   const photoIds = state.items.filter(x => ids.includes(x.id)).flatMap(x => x.photos || []);
+  if (server && ids.length) await Cloud.deleteItems(ids);
+  if (server) Cloud.removePhotos(photoIds);
   await DB.items.removeMany(ids);
+  await DB.outbox.removeMany(ids);
   await DB.photos.removeMany(photoIds);
   state.items = state.items.filter(x => !ids.includes(x.id));
   updateCounts();
@@ -1696,40 +1831,50 @@ const actions = {
   sample: addSample,
   'clear-q': () => {
     state.query = ''; const q = $('#q'); q.value = ''; q.focus(); $('[data-act=clear-q]').hidden = true;
-    if (location.hash.startsWith('#/ship')) renderShipCards(); else renderCards(location.hash.includes('done') ? 'done' : 'todo');
+    if (location.hash.startsWith('#/ship')) renderShipCards(); else renderCards(listKind());
   },
-  'admin-on': async () => {
-    const pinHash = async v => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('as-admin|' + v)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
-    if (!Settings.data.adminPin) {
-      const a = await askText('관리자 비밀번호로 쓸 숫자 4자리를 정해 주세요', { placeholder: '숫자 4자리', ok: '다음', numeric: true });
-      if (a == null) return;
-      if (!/^\d{4}$/.test(a)) return tell('숫자 4자리로 넣어 주세요.');
-      const b = await askText('한 번 더 넣어 주세요', { placeholder: '숫자 4자리', ok: '정하기', numeric: true });
-      if (b == null) return;
-      if (a !== b) return tell('두 번 넣은 숫자가 달라요. 다시 해 주세요.');
-      Settings.set('adminPin', await pinHash(a));
-    } else {
-      const v = await askText('관리자 비밀번호 4자리', { placeholder: '숫자 4자리', ok: '켜기', numeric: true });
-      if (v == null) return;
-      if (await pinHash(v) !== Settings.data.adminPin) return tell('비밀번호가 맞지 않아요.');
+  'staff-add': async () => {
+    const ini = normIni(await askText('새 직원 이니셜', { placeholder: '예: KJS', ok: '다음' }) || '');
+    if (!ini) return;
+    const pin = await askPin(`${ini}님이 쓸 비밀번호 4자리`);
+    if (!pin) return;
+    if (await staffCall('create', { ini, pin, role: 'tech' }, `${ini}님을 추가했어요`)) {
+      tell(`${esc(ini)}님 계정을 만들었어요`, `${esc(ini)}님 휴대폰에서 이 앱을 열고 이니셜 <b>${esc(ini)}</b>와 방금 정한 비밀번호로 로그인하면 돼요.`);
+      renderStaff();
     }
-    Settings.set('admin', true);
-    toast('관리자 모드를 켰어요', 'ok');
-    renderMore();
   },
-  'tech-change': async () => {
-    if (!Settings.data.admin) return;
-    const old = Settings.data.tech;
-    const v = normIni(await askText('새 담당 기사 이니셜', { placeholder: '예: KJS', value: old, ok: '다음' }) || '');
-    if (!v || v === old) return;
-    const mine = state.items.filter(it => it.tech === old);
-    if (!await ask(`담당 기사를 <b>${esc(old)}</b> → <b>${esc(v)}</b>(으)로 바꿀까요?`, { ok: '바꾸기', sub: mine.length ? `이전 수리 기록 <b>${mine.length}건</b>의 담당 기사도 함께 바뀌어요.` : '바꿀 이전 기록은 없어요.' })) return;
-    const now = new Date().toISOString();
-    mine.forEach(it => { it.tech = v; it.updatedAt = now; });
-    await DB.items.putMany(mine);
-    Settings.set('tech', v);
-    toast(`${mine.length}건의 담당 기사를 ${v}(으)로 바꿨어요`, 'ok');
-    renderMore();
+  'staff-pin': async el => {
+    const pin = await askPin(`${el.dataset.ini}님의 새 비밀번호 4자리`);
+    if (pin && await staffCall('reset_pin', { id: el.dataset.id, pin }, '비밀번호를 바꿨어요')) renderStaff();
+  },
+  'staff-rename': async el => {
+    const old = el.dataset.ini;
+    const ini = normIni(await askText('새 이니셜', { placeholder: '예: KJS', value: old, ok: '다음' }) || '');
+    if (!ini || ini === old) return;
+    const n = state.items.filter(x => x.tech === old).length;
+    if (!await ask(`<b>${esc(old)}</b> → <b>${esc(ini)}</b>(으)로 바꿀까요?`, { ok: '바꾸기', sub: n ? `이전 수리 기록 <b>${n}건</b>의 담당 기사도 함께 바뀌어요. 로그인할 때도 새 이니셜을 써요.` : '로그인할 때 새 이니셜을 써요.' })) return;
+    const r = await staffCall('rename', { id: el.dataset.id, ini }, x => `바꿨어요 (기록 ${x.changed}건)`);
+    if (r) {
+      if (el.dataset.id === Cloud.me.id) await Cloud.refreshMe();
+      await syncNow();
+      renderStaff();
+    }
+  },
+  'staff-unlock': async el => { if (await staffCall('unlock', { id: el.dataset.id }, '잠김을 풀었어요')) renderStaff(); },
+  'staff-role': async el => {
+    const toAdmin = el.dataset.role === 'admin';
+    if (!await ask(`${esc(el.dataset.ini)}님을 ${toAdmin ? '관리자' : '기사'}로 바꿀까요?`, { ok: '바꾸기', sub: toAdmin ? '관리자는 기록을 지우고 직원을 관리할 수 있어요.' : '' })) return;
+    if (await staffCall('set_role', { id: el.dataset.id, role: el.dataset.role }, '바꿨어요')) renderStaff();
+  },
+  'staff-active': async el => {
+    const on = el.dataset.on === '1';
+    if (!await ask(on ? `${esc(el.dataset.ini)}님이 다시 쓸 수 있게 할까요?` : `${esc(el.dataset.ini)}님 계정을 막을까요?`, { ok: on ? '다시 쓰게 하기' : '막기', danger: !on, sub: on ? '' : '그 계정으로 로그인한 모든 기기에서 바로 못 써요. 쓴 기록은 그대로 남아요.' })) return;
+    if (await staffCall('set_active', { id: el.dataset.id, active: on }, on ? '다시 쓸 수 있어요' : '막았어요')) renderStaff();
+  },
+  logout: async () => {
+    const pend = await Cloud.pendingCount();
+    if (!await ask('로그아웃할까요?', { ok: '로그아웃', sub: pend ? `<b class="danger-text">아직 서버에 못 보낸 기록이 ${pend}건 있어요.</b> 인터넷이 연결된 곳에서 로그아웃해 주세요.` : '이 기기에 저장된 사본도 지워요. 기록은 서버에 그대로 있어요.' })) return;
+    await logoutLocal();
   },
   me: () => go('#/me'),
   'me-period': el => { state.mePeriod = el.dataset.k; renderMe(); },
@@ -1741,7 +1886,6 @@ const actions = {
     const r = $('.chart-readout', el.closest('.colchart').parentElement) || $('.chart-readout', box);
     if (r) r.textContent = el.dataset.tip;
   },
-  'admin-off': () => { Settings.set('admin', false); toast('관리자 모드를 껐어요'); renderMore(); },
   'go-todo': () => { state.filters = { in: 'all', todo: 'all' }; state.batch = 'all'; state.query = ''; go('#/todo'); },
   'open-ship': el => go('#/shipitem/' + el.dataset.id),
   'cost-pick': async el => {
@@ -1894,16 +2038,19 @@ const actions = {
       const blob = await shrink(file);
       const pid = uid();
       await DB.photos.put({ id: pid, itemId: cur.id, blob });
+      try { await Cloud.uploadPhoto(pid, blob); }
+      catch (e) { if (!Cloud.isNetErr(e)) throw new Error('사진을 서버에 올리지 못했어요.'); await DB.outbox.put({ id: pid, kind: 'photo', at: Date.now() }); }
       cur.photos.push(pid);
       renderPhotos();
       touch();
-    } catch (e) { toast(e.message, 'bad'); }
+    } catch (e) { toast(e.message || '사진을 넣지 못했어요', 'bad'); }
   },
   'del-photo': async el => {
     if (!await ask('이 사진을 지울까요?', { ok: '지우기', danger: true })) return;
     const pid = el.dataset.pid;
     cur.photos = cur.photos.filter(x => x !== pid);
     await DB.photos.remove(pid);
+    Cloud.removePhotos([pid]);
     renderPhotos();
     touch();
   },
@@ -1929,7 +2076,9 @@ const actions = {
     const its = state.items.filter(x => x.batchId === b.id);
     const done = its.filter(x => x.status !== 'wait').length;
     if (!await ask(`“${esc(b.label)}” ${its.length}건을 지울까요?`, { ok: '지우기', danger: true, sub: done ? `<b class="danger-text">작성한 수리 기록 ${done}건도 함께 지워져요.</b> 먼저 엑셀로 저장해 두세요.` : '' })) return;
-    await deleteItems(its.map(x => x.id));
+    await Cloud.deleteBatch(b.id);
+    await deleteItems(its.map(x => x.id), { server: false });
+    Cloud.removePhotos(its.flatMap(x => x.photos || []));
     await DB.batches.remove(b.id);
     state.batches = state.batches.filter(x => x.id !== b.id);
     toast('지웠어요');
@@ -1937,9 +2086,13 @@ const actions = {
   },
   wipe: async () => {
     if (!Settings.data.admin) return;
-    if (!await ask('모든 기록을 지울까요?', { ok: '다 지우기', danger: true, sub: '되돌릴 수 없어요. 먼저 백업 파일을 만들어 두세요.' })) return;
+    if (!await ask('모든 기록을 지울까요?', { ok: '다 지우기', danger: true, sub: '모든 직원의 화면에서 사라져요. 되돌릴 수 없어요. 먼저 엑셀로 저장해 두세요.' })) return;
     if (!await ask('정말 지울까요? 한 번 더 확인해요.', { ok: '네, 다 지울게요', danger: true })) return;
-    await Promise.all([DB.items.clear(), DB.batches.clear(), DB.photos.clear()]);
+    for (const b of state.batches) await Cloud.deleteBatch(b.id);
+    const rest = state.items.map(x => x.id);
+    if (rest.length) await Cloud.deleteItems(rest);
+    Cloud.removePhotos(state.items.flatMap(x => x.photos || []));
+    await Promise.all([DB.items.clear(), DB.batches.clear(), DB.photos.clear(), DB.outbox.clear()]);
     state.items = []; state.batches = [];
     updateCounts();
     toast('모두 지웠어요');
@@ -1975,7 +2128,13 @@ document.addEventListener('input', e => {
   }
 });
 
-window.addEventListener('hashchange', route);
+// 화면을 바꾼 뒤에 띄울 알림 (화면이 바뀌면 열린 창이 닫히므로)
+let pendingNotice = null;
+async function routeAndNotice() {
+  await route();
+  if (pendingNotice) { const n = pendingNotice; pendingNotice = null; n(); }
+}
+window.addEventListener('hashchange', routeAndNotice);
 // 앱을 닫거나 다른 앱으로 갈 때 바로 저장
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) flush(); });
 window.addEventListener('pagehide', () => { if (saveTimer) flush(); });
@@ -1987,13 +2146,179 @@ async function loadAll() {
   updateCounts();
 }
 
-(async function boot() {
-  Settings.load();
-  try { await loadAll(); } catch (e) {
-    console.error(e);
-    $('#view').innerHTML = `<div class="empty">저장 공간을 열 수 없어요. 사생활 보호(시크릿) 모드라면 일반 모드로 열어 주세요.</div>`;
+const listKind = () => { const p = (location.hash.slice(2) || 'in').split(/[/?]/)[0]; return ['in', 'todo', 'done'].includes(p) ? p : 'in'; };
+
+// 서버에서 바뀐 것 받기
+let syncing = null;
+function syncNow() {
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      // 막힌 계정이면 바로 로그아웃
+      if (!(await Cloud.refreshMe())) {
+        loginMsg = '사용이 막혔거나 없는 계정이에요. 관리자에게 물어봐 주세요.';
+        logoutLocal(true);
+        return null;
+      }
+      $('#me-ini').textContent = Settings.data.tech;
+      const r = await Cloud.pull(state);
+      state.items = state.items.map(normItem);
+      if (r.models && !sameModels(r.models)) Settings.set('models', r.models);
+      updateCounts();
+      await Cloud.flushOutbox(state);
+      return r;
+    } catch (e) {
+      if (!Cloud.isNetErr(e)) console.error(e);
+      setNet({ online: false });
+      return null;
+    } finally { syncing = null; }
+  })();
+  return syncing;
+}
+const sameModels = m => JSON.stringify(m) === JSON.stringify(Settings.data.models);
+
+// 다른 직원이 바꾼 내용을 화면에 반영
+let refreshTimer = null;
+function refreshView(changedId) {
+  updateCounts();
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    const page = (location.hash.slice(2) || 'in').split(/[/?]/)[0];
+    const id = (location.hash.split('/')[2] || '').split('?')[0];
+    if (['in', 'todo', 'done'].includes(page)) { if ($('#cards')) renderCards(page); }
+    else if (page === 'ship') { if ($('#cards')) renderShipCards(); }
+    else if (['more', 'me', 'team', 'staff'].includes(page)) route();
+    else if (['report', 'shipitem'].includes(page) && (!changedId || changedId === id)) route();
+  }, 250);
+}
+
+function setNet({ online, pending } = {}) {
+  const el = $('#net');
+  if (!el) return;
+  const off = online === false;
+  el.hidden = !off && !pending;
+  el.className = 'net ' + (off ? 'off' : 'wait');
+  el.textContent = off ? `📡 인터넷 연결이 끊겼어요${pending ? ` · 저장 대기 ${pending}건` : ''} · 연결되면 저장돼요` : pending ? `⏳ 서버에 보내는 중 ${pending}건` : '';
+}
+
+Cloud.hooks.cur = () => cur;
+Cloud.on('status', setNet);
+Cloud.on('change', ev => {
+  if (ev.type === 'resync') { syncNow().then(() => refreshView()); return; }
+  if (ev.type === 'setting') {
+    if (ev.key === 'models' && !sameModels(ev.value)) { Settings.set('models', ev.value); if (/^#\/models?\b/.test(location.hash) && !$('.modal-wrap')) route(); }
     return;
   }
+  if (ev.type === 'deleted' && cur && cur.id === ev.id) {
+    clearTimeout(saveTimer); saveTimer = null; cur = null;
+    pendingNotice = () => tell('이 제품은 지워졌어요.', ev.by ? `${esc(ev.by)}님이 지웠어요. 쓰던 내용은 저장되지 않았어요.` : '관리자가 지운 제품이에요. 쓰던 내용은 저장되지 않았어요.');
+    const back = backTarget || '#/in';
+    if (location.hash === back) routeAndNotice(); else go(back);
+    return;
+  }
+  if (ev.type === 'item' && cur && cur.id === ev.id && /^#\/item\//.test(location.hash)) {
+    if (saveTimer) return;   // 내가 쓰는 중이면 저장할 때 합침
+    toast(`${ev.by || '다른 분'}님이 고친 내용을 불러왔어요`);
+    route();
+    return;
+  }
+  refreshView(ev.id);
+});
+Cloud.on('conflict', ({ id, by, lost }) => {
+  if (!cur || cur.id !== id) return;
+  const fresh = state.items.find(x => x.id === id);
+  if (!fresh) return;
+  const show = () => {
+  if (lost.length) {
+    const names = { serial: '시리얼', noSerial: '시리얼', mfg: '제조년월', accessories: '부속품', noAcc: '부속품', result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품', photos: '사진', memo: '메모', status: '진행 상태', costType: '수리비', happyCall: '해피콜', shipped: '출고' };
+    const list = [...new Set(lost.map(k => names[k] || k))].join(', ');
+    tell(`${esc(by || '다른 분')}님이 같은 칸을 먼저 고쳤어요`, `<b>${esc(list)}</b> 칸은 ${esc(by || '다른 분')}님 내용으로 바뀌었어요. 다른 칸은 내 내용과 합쳤어요.`);
+  } else toast(`${by || '다른 분'}님 수정 내용과 합쳤어요`);
+  };
+  if (/^#\/item\//.test(location.hash) && !saveTimer) { pendingNotice = show; routeAndNotice(); } else show();
+});
+Cloud.on('signedOut', () => { loginMsg = '로그인이 풀렸어요. 다시 로그인해 주세요.'; logoutLocal(true); });
+
+async function logoutLocal(silent) {
+  clearTimeout(saveTimer); saveTimer = null; cur = null;
+  await Cloud.signOut();
+  await Promise.all([DB.items.clear(), DB.batches.clear(), DB.photos.clear(), DB.outbox.clear()]).catch(() => {});
+  state.items = []; state.batches = [];
+  updateCounts();
+  if (!silent) toast('로그아웃했어요');
+  location.hash = '#/in';
   route();
+}
+
+// 로그인한 뒤: 사본을 먼저 보여 주고, 서버에서 최신 내용을 받아 바꿈
+async function startSession(fresh) {
+  await loadAll();
+  state.loading = true;
+  route();
+  const r = await syncNow();
+  state.loading = false;
+  if (!Cloud.me) return;
+  Cloud.start(state);
+  refreshView();
+  if (r && fresh) await offerLegacyUpload();
+}
+
+// 서버를 쓰기 전에 이 기기에만 저장했던 기록 → 서버에 올릴지 물어봄
+async function offerLegacyUpload() {
+  const sampleB = new Set(state.batches.filter(b => b.sample && !b._v).map(b => b.id));
+  const legacy = state.items.filter(x => !x._v && !sampleB.has(x.batchId));
+  // 연습용 예시는 올리지 않고 지움
+  const sampleItems = state.items.filter(x => !x._v && sampleB.has(x.batchId)).map(x => x.id);
+  if (sampleItems.length) { await deleteItems(sampleItems, { server: false }); state.batches = state.batches.filter(b => !sampleB.has(b.id)); for (const id of sampleB) await DB.batches.remove(id); }
+  if (!legacy.length) return refreshView();
+  const pend = new Set((await DB.outbox.all()).map(o => o.id));
+  const todo = legacy.filter(x => !pend.has(x.id));
+  if (!todo.length) return;
+  // 서버에 이미 같은 고객·모델·증상이 있으면 (다른 기기에서 같은 엑셀을 불러온 것) 빼고 올림
+  const serverKeys = new Set(state.items.filter(x => x._v).map(dupKey));
+  const fresh = todo.filter(x => !serverKeys.has(dupKey(x)));
+  const dup = todo.length - fresh.length;
+  const ok = await ask(`이 기기에만 있던 기록 ${todo.length}건이 있어요`, {
+    sub: `서버에 올려야 다른 직원도 볼 수 있어요.${dup ? `<br>그중 <b>${dup}건</b>은 서버에 이미 같은 제품이 있어서 빼고 올려요.` : ''}`,
+    ok: `${fresh.length}건 올리기`, cancel: '나중에',
+  });
+  if (!ok) return;
+  try {
+    const bIds = new Set(fresh.map(x => x.batchId));
+    for (const b of state.batches.filter(b => bIds.has(b.id) && !b._v)) await Cloud.saveBatch(b);
+    let n = 0;
+    for (let i = 0; i < fresh.length; i += 500) n += (await Cloud.insertItems(fresh.slice(i, i + 500))).length;
+    for (const pid of fresh.flatMap(x => x.photos || [])) {
+      const p = await DB.photos.get(pid);
+      if (p) await Cloud.uploadPhoto(pid, p.blob).catch(() => DB.outbox.put({ id: pid, kind: 'photo', at: Date.now() }));
+    }
+    // 서버에 이미 있던 같은 제품의 사본은 이 기기에서 지움
+    const dupIds = todo.filter(x => serverKeys.has(dupKey(x))).map(x => x.id);
+    if (dupIds.length) await deleteItems(dupIds, { server: false });
+    localStorage.removeItem('as-sync');
+    await syncNow();
+    toast(`${n}건을 서버에 올렸어요`, 'ok');
+    refreshView();
+  } catch (e) {
+    console.error(e);
+    tell('서버에 올리지 못했어요.', esc(e.message || '') + '<br>설정 화면에서 다시 로그인하면 또 물어봐요.');
+  }
+}
+
+window.addEventListener('online', () => { if (Cloud.me) syncNow().then(() => refreshView()); });
+// 앱으로 돌아오면 그 사이 바뀐 것 받기
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Cloud.me) syncNow().then(r => r?.changed && refreshView()); });
+
+(async function boot() {
+  Settings.load();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!(await Cloud.hasSession())) {
+    // 예전 기기 데이터는 로그인 뒤 올릴 수 있게 남겨 둠
+    try { await loadAll(); } catch {}
+    return route();
+  }
+  try { await startSession(false); } catch (e) {
+    console.error(e);
+    $('#view').innerHTML = `<div class="empty">저장 공간을 열 수 없어요. 사생활 보호(시크릿) 모드라면 일반 모드로 열어 주세요.</div>`;
+  }
 })();

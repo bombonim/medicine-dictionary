@@ -515,3 +515,19 @@ details.card[open] summary::before { content: "▾ "; }
 .tab-hint { margin: 0 0 .6rem; }
 .chips.is-off { opacity: .45; }
 .name-preview { margin-top: -.3rem; color: var(--accent); }
+
+/* 서버 연결 상태 */
+.net { position: sticky; top: 0; z-index: 15; padding: .55rem 1rem; font-weight: 700; font-size: .92rem; text-align: center; }
+.net.off { background: var(--warn-soft); color: var(--warn); }
+.net.wait { background: var(--info-soft); color: var(--info); }
+.input-pin { letter-spacing: .5em; }
+
+/* 직원 관리 */
+.staff-list { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .7rem; }
+.staff { padding: 1rem; }
+.staff.off { opacity: .6; }
+.staff-head { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin-bottom: .3rem; }
+.staff-ini { font-size: 1.35rem; letter-spacing: .04em; margin-right: .2rem; }
+.staff small { color: var(--ink-2); }
+.staff-btns { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
+.tech-fixed small { font-size: .8rem; color: var(--ink-2); margin-left: .4rem; font-weight: 700; }
