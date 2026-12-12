@@ -497,3 +497,14 @@ details.card[open] summary::before { content: "▾ "; }
 .seg-5 { grid-template-columns: repeat(5, 1fr); }
 .seg-5 button { font-size: .95rem; line-height: 1.15; padding: .2rem .1rem; }
 .happy-card .btn-happy { margin: .9rem 0 0; }
+
+/* 중고 부품 */
+.chip.used { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); border-width: 2px; }
+.chip.used em { font-style: normal; font-weight: 900; font-size: .8em; background: var(--warn); color: #fff; border-radius: 6px; padding: .1rem .35rem; margin-right: .35rem; }
+.part-row { grid-template-columns: 1fr auto auto; }
+.part-row.is-used .part-name, .part-row.is-used input { color: var(--warn); }
+.used-tog { min-height: 2.6rem; padding: 0 .7rem; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); color: var(--ink-2); font-weight: 800; font-size: .9rem; }
+.used-tog.on { background: var(--warn); border-color: var(--warn); color: #fff; }
+.parts-hint { margin: -.2rem 0 .6rem; }
+.parts-hint .k-new { color: var(--accent); }
+.parts-hint .k-used { color: var(--warn); }

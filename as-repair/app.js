@@ -125,7 +125,7 @@ function normItem(it) {
   const n = { ...base, ...it };
   for (const k of Object.keys(base)) if (n[k] == null) n[k] = base[k];
   for (const k of ARRAY_FIELDS) if (!Array.isArray(n[k])) n[k] = [];
-  n.parts = n.parts.filter(p => p && typeof p === 'object').map(p => ({ ...p, name: String(p.name ?? ''), qty: Math.max(1, Number(p.qty) || 1) }));
+  n.parts = n.parts.filter(p => p && typeof p === 'object').map(p => ({ ...p, name: String(p.name ?? ''), qty: Math.max(1, Number(p.qty) || 1), used: !!p.used }));
   if (!n.extra || typeof n.extra !== 'object') n.extra = {};
   return n;
 }
@@ -541,7 +541,8 @@ function renderItem(id) {
         <textarea class="input" data-field="actionNote" rows="3" placeholder="자세한 내용 (예: 배수 펌프 교체 후 탈수 시험 정상)">${esc(cur.actionNote)}</textarea>
       </section>
       <section class="card" id="sec-parts">
-        <div class="label">교체한 부품 <span class="opt">눌러서 고르기 · 없으면 비워 두세요</span></div>
+        <div class="label">교체한 부품 <span class="opt">없으면 비워 두세요</span></div>
+        <p class="hint parts-hint">한 번 누르면 <b class="k-new">새 부품</b> · 두 번 누르면 <b class="k-used">중고 부품</b> · 한 번 더 누르면 빠져요</p>
         <div class="chips" id="chips-parts"></div>
         <div id="parts"></div>
         <button class="btn btn-ghost btn-block" data-act="add-part">＋ 부품 추가</button>
@@ -675,17 +676,29 @@ function renderChips(field) {
     + `<button class="chip big add" data-act="chip-add" data-field="${field}">＋ 직접 쓰기</button>`;
 }
 
+// 새 부품 / 중고 부품을 따로 적기 위한 도우미
+function partsText(it, used, sep = '<br>', html = true) {
+  return (it.parts || []).filter(p => p.name && !!p.used === used)
+    .map(p => `${html ? esc(p.name) : p.name} × ${p.qty}`).join(sep);
+}
+
 // 교체 부품: 설정에서 모델별로 등록한 것만 고르고, 없는 건 [+ 부품 추가]로 직접 입력
+// 칩을 한 번 누르면 새 부품, 두 번 누르면 중고 부품, 세 번 누르면 빠짐
 function renderParts() {
   const info = modelInfo(cur.model);
   const reg = info?.parts || [];
-  const chosen = new Set(cur.parts.filter(p => !p.custom).map(p => p.name));
+  const chosen = new Map(cur.parts.filter(p => !p.custom).map(p => [p.name, p]));
   $('#chips-parts').innerHTML = reg.length
-    ? reg.map(n => `<button class="chip big ${chosen.has(n) ? 'on' : ''}" data-act="part-pick" data-v="${esc(n)}" aria-pressed="${chosen.has(n)}">${esc(n)}</button>`).join('')
+    ? reg.map(n => {
+        const p = chosen.get(n);
+        const cls = !p ? '' : p.used ? 'used' : 'on';
+        return `<button class="chip big ${cls}" data-act="part-pick" data-v="${esc(n)}" aria-pressed="${!!p}">${p?.used ? '<em>중고</em>' : ''}${esc(n)}</button>`;
+      }).join('')
     : `<p class="hint">이 모델은 등록된 부품이 없어요. <a href="${modelLink(cur.model)}">설정에서 부품 등록하기</a></p>`;
   $('#parts').innerHTML = cur.parts.map((p, i) => `
-    <div class="part-row">
+    <div class="part-row ${p.used ? 'is-used' : ''}">
       ${p.custom ? `<input class="input" data-part="${i}" value="${esc(p.name)}" placeholder="부품 이름 입력" autocomplete="off">` : `<div class="part-name">${esc(p.name)}</div>`}
+      <button class="used-tog ${p.used ? 'on' : ''}" data-act="part-used" data-i="${i}" aria-pressed="${p.used}">${p.used ? '중고' : '새것'}</button>
       <div class="stepper">
         <button data-act="qty" data-i="${i}" data-d="-1" aria-label="${p.qty > 1 ? '수량 줄이기' : '부품 빼기'}">−</button>
         <b>${p.qty}</b>
@@ -794,7 +807,8 @@ function reportHTML(it, urls = []) {
         ${row('처리 결과', res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : '')}
         ${row('고장 원인', esc((it.causes || []).join(', ')))}
         ${row('수리 내용', [esc((it.actions || []).join(', ')), esc(it.actionNote)].filter(Boolean).join('<br>'))}
-        ${row('교체 부품', (it.parts || []).filter(p => p.name).map(p => `${esc(p.name)} × ${p.qty}`).join('<br>'))}
+        ${row('교체 부품 (새것)', partsText(it, false))}
+        ${partsText(it, true) ? row('중고 부품', partsText(it, true)) : ''}
         ${it.costType ? row('수리비', costName(it)) : ''}
         ${row('수리한 날', korDate(it.repairDate))}
         ${row('담당 기사', esc(it.tech))}
@@ -1055,7 +1069,7 @@ async function addSample() {
       happyCall: true, happyCallAt: new Date().toISOString(), happyCallBy: tech, costType: 'paid' }],
     [{ name: '오*석', phone4: '6614', model: 'RF-850D 냉장고', symptom: '문이 잘 안 닫히고 성에가 낌', serial: '2207', mfg: '2019-11',
       accessories: ['선반', '달걀 트레이'], result: 'fixed', causes: ['부품 노후'], actions: ['부품 교체', '조정·세팅'],
-      actionNote: '냉장·냉동실 도어 패킹 교체, 문 높이 조정', parts: [{ name: '도어 패킹', qty: 2 }, { name: '경첩 커버', qty: 1, custom: true }],
+      actionNote: '냉장·냉동실 도어 패킹 교체, 문 높이 조정', parts: [{ name: '도어 패킹', qty: 2 }, { name: '팬 모터', qty: 1, used: true }, { name: '경첩 커버', qty: 1, custom: true }],
       tech, repairDate: t, status: 'done', doneAt: new Date().toISOString() }],
     [{ name: '윤*미', phone4: '4402', model: 'MW-23K 전자레인지', symptom: '돌릴 때 불꽃이 튐', serial: '0915', mfg: '2017-03',
       accessories: ['회전 접시', '회전 링'], result: 'unfixable', causes: ['부품 노후', '기판(PCB) 불량'], actions: ['분해 점검'],
@@ -1085,7 +1099,7 @@ async function exportExcel() {
   list = sortItems(list);
   const extraKeys = [...new Set(list.flatMap(it => Object.keys(it.extra || {})))];
   const headers = ['입고 묶음', '순번', ...extraKeys, '긴급', '고객명', '연락처', '모델명', '접수 증상', '진행 상태',
-    '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '수리일', '담당 기사', '메모', '사진 수', '해피콜', '출고일', '유/무상'];
+    '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '중고 부품', '수리일', '담당 기사', '메모', '사진 수', '해피콜', '출고일', '유/무상'];
   const rows = list.map(it => [
     batchOf(it.batchId)?.label || '', it.seq || '',
     ...extraKeys.map(k => it.extra?.[k] || ''),
@@ -1096,7 +1110,8 @@ async function exportExcel() {
     (it.accessories || []).join(', '),
     resultOf(it.result)?.label || '',
     (it.causes || []).join(', '), (it.actions || []).join(', '), it.actionNote,
-    (it.parts || []).filter(p => p.name).map(p => `${p.name}×${p.qty}`).join(', '),
+    partsText(it, false, ', ', false),
+    partsText(it, true, ', ', false),
     it.repairDate, it.tech, it.memo, (it.photos || []).length || '',
     it.happyCall ? (it.happyCallAt || '').slice(0, 10) : '',
     it.shipped ? it.shipDate : '',
@@ -1262,7 +1277,8 @@ function renderShip(id) {
   setTitle(it.shipped ? '출고 완료' : '출고하기');
   setBack('#/ship', '출고');
   const res = resultOf(it.result);
-  const parts = (it.parts || []).filter(p => p.name).map(p => `${esc(p.name)} × ${p.qty}`).join(', ');
+  const parts = partsText(it, false, ', ');
+  const usedParts = partsText(it, true, ', ');
   $('#view').innerHTML = `
     <div class="page">
       ${it.urgent && !it.shipped ? `<div class="banner bad">🚨 <b>긴급</b> 건이에요. 먼저 출고해 주세요.</div>` : ''}
@@ -1279,6 +1295,7 @@ function renderShip(id) {
           <dt>시리얼</dt><dd>${it.noSerial ? '확인 불가' : esc(it.serial) || '-'}</dd>
           <dt>처리 결과</dt><dd>${res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : '-'}</dd>
           <dt>교체 부품</dt><dd>${parts || '없음'}</dd>
+          ${usedParts ? `<dt>중고 부품</dt><dd>${usedParts}</dd>` : ''}
           <dt>수리비</dt><dd>${costName(it) || '-'}</dd>
           <dt>수리</dt><dd>${korDate(it.repairDate)}${it.tech ? ' · ' + esc(it.tech) : ''}</dd>
         </dl>
@@ -1719,7 +1736,9 @@ const actions = {
   'part-pick': el => {
     const v = el.dataset.v;
     const i = cur.parts.findIndex(p => !p.custom && p.name === v);
-    if (i >= 0) cur.parts.splice(i, 1); else cur.parts.push({ name: v, qty: 1 });
+    if (i < 0) cur.parts.push({ name: v, qty: 1, used: false });
+    else if (!cur.parts[i].used) cur.parts[i].used = true;
+    else cur.parts.splice(i, 1);
     renderParts();
     touch();
   },
@@ -1779,11 +1798,18 @@ const actions = {
     touch();
   },
   'add-part': () => {
-    cur.parts.push({ name: '', qty: 1, custom: true });
+    cur.parts.push({ name: '', qty: 1, custom: true, used: false });
     renderParts();
     touch();
     const inputs = $$('#parts input');
     inputs[inputs.length - 1].focus();
+  },
+  'part-used': el => {
+    const p = cur.parts[+el.dataset.i];
+    if (!p) return;
+    p.used = !p.used;
+    renderParts();
+    touch();
   },
   // −를 1개일 때 누르면 그 부품을 지움
   qty: el => {
