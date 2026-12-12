@@ -307,7 +307,7 @@ async function route() {
   if (!Cloud.me) return renderLogin();
   try {
     // 엑셀 · 설정의 관리 화면은 주소로 직접 들어와도 관리자만
-    if (['models', 'model', 'print'].includes(page) && !Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/more'); }
+    if (['models', 'model', 'print', 'import'].includes(page) && !Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/more'); }
     switch (page) {
       case 'done': return await renderList('done');
       case 'todo': return await renderList('todo');
@@ -446,9 +446,8 @@ function renderList(kind) {
     main.innerHTML = `
       <div class="welcome">
         <div class="welcome-icon">📋</div>
-        <h2>아직 불러온 입고리스트가 없어요</h2>
-        <p>물류팀에서 받은 <b>엑셀 파일</b>을 불러오면<br>제품 목록이 여기에 나와요.</p>
-        <button class="btn btn-primary btn-xl" data-act="import">엑셀 입고리스트 불러오기</button>
+        <h2>아직 들어온 제품이 없어요</h2>
+        <p>${Settings.data.admin ? '<b>엑셀 · 설정</b> 탭에서 물류팀 엑셀을 불러오면<br>제품 목록이 여기에 나와요.' : '관리자가 입고리스트를 올리면<br>제품 목록이 여기에 나와요.'}</p>
         <button class="btn btn-ghost btn-xl" data-act="add">한 건 직접 입력하기</button>
         ${Settings.data.admin ? `<button class="btn btn-link" data-act="sample">연습용 예시로 먼저 해보기</button>` : ''}
       </div>`;
@@ -477,7 +476,7 @@ function renderList(kind) {
     </div>
     ${kind === 'in' ? `<p class="hint tab-hint">시리얼 · 제조년월 · 함께 들어온 부속품을 다 넣으면 <b>수리 대기</b>로 넘어가요.</p>` : ''}
     <div id="cards" class="cards"></div>
-    ${kind === 'in' ? `<div class="list-foot"><button class="btn btn-ghost" data-act="import">＋ 입고리스트 더 불러오기</button><button class="btn btn-ghost" data-act="add">＋ 한 건 직접 입력</button></div>` : ''}`;
+    ${kind === 'in' ? `<div class="list-foot"><button class="btn btn-ghost" data-act="add">＋ 한 건 직접 입력</button></div>` : ''}`;
   const q = $('#q');
   q.addEventListener('input', () => { state.query = q.value; $('[data-act=clear-q]').hidden = !q.value; renderCards(kind); });
   const bs = $('#batch-sel');
@@ -1836,7 +1835,7 @@ const actions = {
     if (!it) return;
     go(it.status === 'done' ? `#/report/${it.id}` : `#/item/${it.id}`);
   },
-  import: startImport,
+  import: () => Settings.data.admin && startImport(),
   'do-import': doImport,
   add: () => go('#/add'),
   sample: addSample,

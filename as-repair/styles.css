@@ -531,3 +531,4 @@ details.card[open] summary::before { content: "▾ "; }
 .staff small { color: var(--ink-2); }
 .staff-btns { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
 .tech-fixed small { font-size: .8rem; color: var(--ink-2); margin-left: .4rem; font-weight: 700; }
+.list-foot { grid-template-columns: 1fr; }
