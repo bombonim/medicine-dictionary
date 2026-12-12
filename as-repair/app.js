@@ -36,7 +36,8 @@ const DEFAULTS = {
 
 const STAGES = {
   new: { label: '새로 들어옴', tone: 'info' },
-  progress: { label: '작성 중', tone: 'accent' },
+  progress: { label: '정보 입력 중', tone: 'accent' },
+  ready: { label: '수리 대기', tone: 'accent' },
   hold: { label: '부품 대기', tone: 'warn' },
   done: { label: '수리 완료', tone: 'good' },
 };
@@ -89,6 +90,7 @@ const state = {
   mePeriod: 'day',     // 마이페이지 그래프: day | week | month
   teamPeriod: 'month', // 기사별 비교: today | week | month | all
   batch: 'all',
+  filters: { in: 'all', todo: 'all' },
   pendingImport: null,
 };
 
@@ -96,9 +98,26 @@ function touched(it) {
   return !!(it.serial || it.noSerial || it.mfg || it.result || it.causes?.length || it.actions?.length || it.actionNote ||
     it.parts?.length || it.memo || it.photos?.length || it.accessories?.length);
 }
+// 제품 정보(시리얼 · 제조년월 · 함께 들어온 부속품)가 다 들어가면 입고 → 수리 대기
+function infoDone(it) {
+  const serialOk = it.noSerial || /^\d{4}$/.test(it.serial || '');
+  const mfgOk = it.mfg === 'unknown' || /^\d{4}-\d{2}$/.test(it.mfg || '');
+  const accOk = it.noAcc || (it.accessories || []).length > 0;
+  return serialOk && mfgOk && accOk;
+}
+function infoMissing(it) {
+  const m = [];
+  if (!(it.noSerial || /^\d{4}$/.test(it.serial || ''))) m.push('시리얼');
+  if (!(it.mfg === 'unknown' || /^\d{4}-\d{2}$/.test(it.mfg || ''))) m.push('제조년월');
+  if (!(it.noAcc || (it.accessories || []).length)) m.push('부속품');
+  return m;
+}
+// 아직 수리 완료가 아닌 제품이 어느 탭에 있는지: 'in'(입고) | 'todo'(수리 대기)
+const tabOf = it => (it.status === 'done' ? 'done' : it.status === 'hold' || infoDone(it) ? 'todo' : 'in');
 function stage(it) {
   if (it.status === 'done') return 'done';
   if (it.status === 'hold') return 'hold';
+  if (infoDone(it)) return 'ready';
   return touched(it) ? 'progress' : 'new';
 }
 const batchOf = id => state.batches.find(b => b.id === id);
@@ -108,7 +127,7 @@ function blankItem(fields) {
   return {
     id: uid(), batchId: '', seq: 0,
     name: '', phone4: '', model: '', symptom: '', extra: {}, urgent: false,
-    serial: '', noSerial: false, mfg: '', accessories: [],
+    serial: '', noSerial: false, mfg: '', accessories: [], noAcc: false,
     result: '', causes: [], actions: [], actionNote: '', parts: [], costType: '', cost: 0,
     memo: '', tech: '', repairDate: '', photos: [],
     status: 'wait', createdAt: now, updatedAt: now, doneAt: '',
@@ -149,8 +168,9 @@ const shipWaiting = () => state.items.filter(it => it.status === 'done' && it.ha
 const stageLabel = it => (it.shipped ? '출고 완료' : STAGES[stage(it)].label);
 
 function updateCounts() {
-  const todo = state.items.filter(it => it.status !== 'done').length;
-  const done = state.items.length - todo;
+  let inn = 0, todo = 0, done = 0;
+  for (const it of state.items) { const t = tabOf(it); if (t === 'in') inn++; else if (t === 'todo') todo++; else done++; }
+  $('#cnt-in').textContent = inn || '';
   $('#cnt-todo').textContent = todo || '';
   $('#cnt-done').textContent = done || '';
   $('#cnt-ship').textContent = shipWaiting().length || '';
@@ -250,24 +270,24 @@ function pickFile(id) {
 }
 
 // ───────────────────────── 라우터 ─────────────────────────
-// #/todo  #/done  #/ship  #/more  #/item/ID  #/report/ID  #/shipitem/ID  #/import  #/add  #/edit/ID  #/print/날짜  #/models  #/model/모델명
+// #/in  #/todo  #/done  #/ship  #/more  #/item/ID  #/report/ID  #/shipitem/ID  #/import  #/add  #/edit/ID  #/print/날짜  #/models  #/model/모델명
 let leaveHook = null;
 let prevHash = '', curHash = '';
 function go(hash) { location.hash = hash; }
 
 async function route() {
   prevHash = curHash;
-  curHash = location.hash || '#/todo';
+  curHash = location.hash || '#/in';
   if (leaveHook) { await leaveHook(); leaveHook = null; }
   closeAllModals();
   setSaveState('');
-  const [path, qs] = (location.hash.slice(1) || '/todo').split('?');
+  const [path, qs] = (location.hash.slice(1) || '/in').split('?');
   const [, page, id] = path.split('/');
   const params = new URLSearchParams(qs || '');
   const main = $('#view');
   main.scrollTop = 0;
   window.scrollTo(0, 0);
-  const tab = ['todo', 'done', 'ship', 'more'].includes(page) ? page : null;
+  const tab = ['in', 'todo', 'done', 'ship', 'more'].includes(page) ? page : null;
   $('#tabbar').hidden = !tab;
   $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.toggle('with-tabbar', !!tab);
@@ -278,6 +298,7 @@ async function route() {
   try {
     switch (page) {
       case 'done': return await renderList('done');
+      case 'todo': return await renderList('todo');
       case 'more': return await renderMore();
       case 'ship': return await renderShipList();
       case 'shipitem': return await renderShip(id);
@@ -291,11 +312,11 @@ async function route() {
       case 'add': return await renderAddForm();
       case 'edit': return await renderAddForm(id);
       case 'print': return await renderPrintMany(id);
-      default: return await renderList('todo');
+      default: return await renderList('in');
     }
   } catch (err) {
     console.error(err);
-    main.innerHTML = `<div class="empty"><p>화면을 여는 중 문제가 생겼어요.</p><a class="btn btn-primary" href="#/todo">처음으로</a></div>`;
+    main.innerHTML = `<div class="empty"><p>화면을 여는 중 문제가 생겼어요.</p><a class="btn btn-primary" href="#/in">처음으로</a></div>`;
   }
 }
 
@@ -377,7 +398,7 @@ function matches(it, q) {
 }
 
 function renderList(kind) {
-  setTitle(kind === 'done' ? '수리 완료' : '수리 대기 제품');
+  setTitle(kind === 'done' ? '수리 완료' : kind === 'in' ? '입고' : '수리 대기');
   const main = $('#view');
   const batches = [...state.batches].sort((a, b) => b.importedAt.localeCompare(a.importedAt));
   if (!state.items.length) {
@@ -411,10 +432,11 @@ function renderList(kind) {
           <option value="all">모든 입고 (${batches.length}개 묶음)</option>
           ${batches.map(b => `<option value="${b.id}" ${state.batch === b.id ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
         </select>` : ''}
-      ${kind === 'todo' ? `<div class="filters" id="filters"></div>` : ''}
+      ${kind !== 'done' ? `<div class="filters" id="filters"></div>` : ''}
     </div>
+    ${kind === 'in' ? `<p class="hint tab-hint">시리얼 · 제조년월 · 함께 들어온 부속품을 다 넣으면 <b>수리 대기</b>로 넘어가요.</p>` : ''}
     <div id="cards" class="cards"></div>
-    ${kind === 'todo' ? `<div class="list-foot"><button class="btn btn-ghost" data-act="import">＋ 입고리스트 더 불러오기</button><button class="btn btn-ghost" data-act="add">＋ 한 건 직접 입력</button></div>` : ''}`;
+    ${kind === 'in' ? `<div class="list-foot"><button class="btn btn-ghost" data-act="import">＋ 입고리스트 더 불러오기</button><button class="btn btn-ghost" data-act="add">＋ 한 건 직접 입력</button></div>` : ''}`;
   const q = $('#q');
   q.addEventListener('input', () => { state.query = q.value; $('[data-act=clear-q]').hidden = !q.value; renderCards(kind); });
   const bs = $('#batch-sel');
@@ -431,22 +453,26 @@ function doneDateList() {
 }
 
 function renderCards(kind) {
-  const base = state.items.filter(it => (kind === 'done' ? it.status === 'done' && (it.repairDate || '') === state.doneDate : it.status !== 'done'))
+  const base = state.items.filter(it => (kind === 'done' ? it.status === 'done' && (it.repairDate || '') === state.doneDate : tabOf(it) === kind))
     .filter(it => kind === 'done' || state.batch === 'all' || it.batchId === state.batch)
     .filter(it => matches(it, state.query.trim()));
-  if (kind === 'todo') {
-    const cnt = { all: base.length, new: 0, progress: 0, hold: 0 };
-    base.forEach(it => { cnt[stage(it)]++; });
-    $('#filters').innerHTML = [['all', '전체'], ['new', '새로 들어옴'], ['progress', '작성 중'], ['hold', '부품 대기']]
-      .map(([k, l]) => `<button class="chip ${state.filter === k ? 'on' : ''}" data-act="filter" data-f="${k}">${l} <b>${cnt[k]}</b></button>`).join('');
+  let f = 'all';
+  if (kind !== 'done') {
+    const opts = kind === 'in' ? [['all', '전체'], ['new', '새로 들어옴'], ['progress', '정보 입력 중']] : [['all', '전체'], ['ready', '수리 전'], ['hold', '부품 대기']];
+    f = state.filters[kind] || 'all';
+    if (!opts.some(o => o[0] === f)) f = 'all';
+    const cnt = { all: base.length };
+    base.forEach(it => { const st = stage(it); cnt[st] = (cnt[st] || 0) + 1; });
+    $('#filters').innerHTML = opts
+      .map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="filter" data-kind="${kind}" data-f="${k}">${l} <b>${cnt[k] || 0}</b></button>`).join('');
   }
-  let list = kind === 'todo' && state.filter !== 'all' ? base.filter(it => stage(it) === state.filter) : base;
+  let list = f !== 'all' ? base.filter(it => stage(it) === f) : base;
   list = kind === 'done'
     ? list.sort((a, b) => (b.repairDate || '').localeCompare(a.repairDate || '') || (b.doneAt || '').localeCompare(a.doneAt || ''))
     : urgentFirst(sortItems(list));
   const el = $('#cards');
   if (!list.length) {
-    el.innerHTML = `<div class="empty">${state.query ? `“${esc(state.query)}”에 맞는 제품이 없어요.` : kind === 'done' ? '아직 수리를 끝낸 제품이 없어요.' : '수리 대기 제품이 없어요. 👍'}</div>`;
+    el.innerHTML = `<div class="empty">${state.query ? `“${esc(state.query)}”에 맞는 제품이 없어요.` : kind === 'done' ? '아직 수리를 끝낸 제품이 없어요.' : kind === 'in' ? '정보를 넣을 입고 제품이 없어요. 👍' : '수리 대기 제품이 없어요. 👍'}</div>`;
     return;
   }
   el.innerHTML = (kind === 'done' ? `<h3 class="group-title">${state.doneDate ? korDate(state.doneDate) : '날짜 없음'} 수리 완료 <b>${list.length}</b>건</h3>` : '')
@@ -456,7 +482,16 @@ function renderCards(kind) {
 // ───────────────────────── 수리 기록 작성 ─────────────────────────
 let cur = null;        // 지금 작성 중인 제품
 let saveTimer = null;
+let curInfoDone = false;
 function touch() {
+  // 제품 정보가 다 채워지면(또는 다시 빠지면) 바로 알려줌
+  if (cur && cur.status === 'wait') {
+    const d = infoDone(cur);
+    if (d !== curInfoDone) {
+      curInfoDone = d;
+      toast(d ? '✓ 제품 정보를 다 넣었어요. 수리 대기로 넘어갔어요.' : '제품 정보가 빠져서 다시 입고로 돌아갔어요', d ? 'ok' : '');
+    }
+  }
   setSaveState('저장 중…');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 400);
@@ -477,12 +512,14 @@ async function flush() {
 
 function renderItem(id) {
   const found = state.items.find(x => x.id === id);
-  if (!found) { toast('제품을 찾을 수 없어요'); return go('#/todo'); }
+  if (!found) { toast('제품을 찾을 수 없어요'); return go('#/in'); }
   cur = normItem(JSON.parse(JSON.stringify(found)));
   const wasDone = cur.status === 'done' || cur.status === 'hold';
   if (!cur.tech) cur.tech = Settings.data.tech;  // 처음 등록한 내 이니셜로 고정
   setTitle('수리 기록');
-  setBack(cur.status === 'done' ? '#/done' : '#/todo');
+  const from = tabOf(cur);
+  curInfoDone = infoDone(cur);
+  setBack('#/' + from, from === 'in' ? '입고' : from === 'todo' ? '수리 대기' : '목록');
   leaveHook = async () => { if (saveTimer) await flush(); cur = null; };
   const b = batchOf(cur.batchId);
   const extras = Object.entries(cur.extra || {});
@@ -522,8 +559,9 @@ function renderItem(id) {
         <label class="check"><input type="checkbox" id="f-nomfg" ${cur.mfg === 'unknown' ? 'checked' : ''}><span>스티커가 없거나 읽을 수 없어요</span></label>
       </section>
       <section class="card" id="sec-acc">
-        <div class="label">함께 들어온 부속품 <span class="opt">여러 개 골라도 돼요</span></div>
+        <div class="label">함께 들어온 부속품 <em class="req">필수</em> <span class="opt">여러 개 골라도 돼요</span></div>
         <div class="chips" id="chips-acc"></div>
+        <label class="check"><input type="checkbox" id="f-noacc" ${cur.noAcc ? 'checked' : ''}><span>부속품 없이 제품만 들어왔어요</span></label>
       </section>
 
       <h2 class="step"><span>2</span>점검 결과</h2>
@@ -577,6 +615,12 @@ function renderItem(id) {
   const prevLeave = leaveHook;
   leaveHook = async () => { document.body.classList.remove('with-bottom-bar'); await prevLeave(); };
 
+  $('#f-noacc').addEventListener('change', e => {
+    cur.noAcc = e.target.checked;
+    if (cur.noAcc) cur.accessories = [];
+    renderAcc();
+    touch();
+  });
   $('#f-noserial').addEventListener('change', e => { cur.noSerial = e.target.checked; renderSerialCheck(); touch(); });
   $('#f-mfg').addEventListener('input', e => {
     const d = e.target.value.replace(/\D/g, '').slice(0, 4);
@@ -638,6 +682,7 @@ function renderMfg(d = cur.mfg && cur.mfg !== 'unknown' ? mfgText(cur.mfg).repla
 
 function renderAcc() {
   const info = modelInfo(cur.model);
+  $('#chips-acc').classList.toggle('is-off', !!cur.noAcc);
   const list = [...new Set([...(info?.accessories || []), ...cur.accessories])];
   $('#chips-acc').innerHTML = (list.length
     ? list.map(v => `<button class="chip big ${cur.accessories.includes(v) ? 'on' : ''}" data-act="acc" data-v="${esc(v)}" aria-pressed="${cur.accessories.includes(v)}">${esc(v)}</button>`).join('')
@@ -750,6 +795,7 @@ function missingFields(it) {
   const miss = [];
   if (!it.noSerial && (it.serial || '').length !== 4) miss.push(['sec-serial', it.serial ? `시리얼 번호 4자리 (지금 ${it.serial.length}자리)` : '시리얼 번호']);
   if (!it.mfg) miss.push(['sec-mfg', '제조년월']);
+  if (!it.noAcc && !(it.accessories || []).length) miss.push(['sec-acc', '함께 들어온 부속품 (없으면 “부속품 없이” 체크)']);
   if (!it.result) miss.push(['sec-result', '처리 결과']);
   if (it.result === 'fixed' && !it.actions.length && !it.actionNote.trim()) miss.push(['sec-actions', '수리 내용']);
   return miss;
@@ -828,14 +874,14 @@ async function renderReport(id, isNew) {
   const it = state.items.find(x => x.id === id);
   if (!it) { toast('기록을 찾을 수 없어요'); return go('#/done'); }
   setTitle('수리 내역서');
-  setBack(it.status === 'done' ? '#/done' : '#/todo');
+  setBack('#/' + tabOf(it));
   const urls = await Promise.all((it.photos || []).map(photoURL));
-  const waiting = state.items.filter(x => x.status !== 'done').length;
+  const waiting = state.items.filter(x => tabOf(x) === 'todo').length;
   const hold = it.status === 'hold';
   const unfinished = it.status === 'wait';
   $('#view').innerHTML = `
     <div class="page">
-      ${isNew ? `<div class="banner ${hold ? 'warn' : 'good'}">${hold ? '⏳ <b>부품 대기</b>로 저장했어요.<br><small>부품이 오면 “수리 대기 제품”에서 다시 열어 결과를 바꿔 주세요.</small>' : '✓ <b>저장했어요!</b>'}</div>` : ''}
+      ${isNew ? `<div class="banner ${hold ? 'warn' : 'good'}">${hold ? '⏳ <b>부품 대기</b>로 저장했어요.<br><small>부품이 오면 “수리 대기”에서 다시 열어 결과를 바꿔 주세요.</small>' : '✓ <b>저장했어요!</b>'}</div>` : ''}
       ${unfinished ? `<div class="banner warn">아직 <b>작성 완료</b>를 누르지 않은 기록이에요.</div>` : ''}
       ${it.status === 'done' && !it.shipped ? (it.happyCall
           ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}${it.costType ? ` · 수리비 <b>${costName(it)}</b>` : ''}<br><small>출고 탭으로 넘어갔어요.</small></div>
@@ -878,11 +924,21 @@ function renderPrintMany(date) {
 }
 
 // ───────────────────────── 직접 입력 / 접수 정보 고치기 ─────────────────────────
+// 이름 가리기: 두 글자 → 가운데 *(홍동 → 홍*동), 한 글자 → 뒤에 *(홍 → 홍*)
+// 세 글자 이상 그대로 쓰면 첫 글자와 끝 글자만 남김. 이미 *가 있으면 그대로 둠
+function maskName(v) {
+  const s = String(v || '').replace(/\s+/g, '');
+  if (!s || /[*＊○●]/.test(s)) return s;
+  const c = [...s];
+  if (c.length === 1) return c[0] + '*';
+  if (c.length === 2) return c[0] + '*' + c[1];
+  return c[0] + '*'.repeat(c.length - 2) + c[c.length - 1];
+}
 function renderAddForm(id) {
   const it = id ? state.items.find(x => x.id === id) : null;
-  if (id && !it) return go('#/todo');
+  if (id && !it) return go('#/in');
   setTitle(it ? '접수 정보 고치기' : '한 건 직접 입력');
-  setBack(it ? `#/item/${id}` : '#/todo', it ? '돌아가기' : '목록');
+  setBack(it ? `#/item/${id}` : '#/in', it ? '돌아가기' : '입고');
   $('#view').innerHTML = `
     <form class="page" id="add-form" autocomplete="off">
       <button type="button" class="urgent-btn ${it?.urgent ? 'on' : ''}" id="a-urgent" aria-pressed="${!!it?.urgent}">
@@ -890,7 +946,9 @@ function renderAddForm(id) {
       </button>
       <section class="card">
         <label class="label" for="a-name">고객 이름</label>
-        <input class="input" id="a-name" value="${esc(it?.name)}" placeholder="예: 홍*동">
+        <p class="hint">아는 글자만 쓰면 <b>*</b>는 저절로 들어가요 (홍동 → 홍*동, 홍 → 홍*)</p>
+        <input class="input" id="a-name" value="${esc(it?.name)}" placeholder="예: 홍동" autocomplete="off">
+        <div class="hint name-preview" id="a-name-prev"></div>
         <label class="label" for="a-phone">연락처</label>
         <input class="input" id="a-phone" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="${esc(it?.phone4)}" placeholder="예: 1234">
         <label class="label" for="a-model">모델명 <em class="req">필수</em></label>
@@ -900,6 +958,14 @@ function renderAddForm(id) {
       </section>
       <button class="btn btn-primary btn-xl btn-block" type="submit">${it ? '고친 내용 저장' : '추가하고 수리 기록 쓰기'}</button>
     </form>`;
+  const nameIn = $('#a-name');
+  const showName = () => {
+    const raw = nameIn.value.trim(), m = maskName(raw);
+    $('#a-name-prev').innerHTML = raw && m !== raw ? `저장될 이름: <b>${esc(m)}</b>` : '';
+  };
+  nameIn.addEventListener('input', showName);
+  nameIn.addEventListener('blur', () => { nameIn.value = maskName(nameIn.value); showName(); });
+  showName();
   const ub = $('#a-urgent');
   ub.addEventListener('click', () => { const on = !ub.classList.contains('on'); ub.classList.toggle('on', on); ub.setAttribute('aria-pressed', on); });
   $('#add-form').addEventListener('submit', async e => {
@@ -907,7 +973,7 @@ function renderAddForm(id) {
     const model = $('#a-model').value.trim();
     if (!model) { toast('모델명을 입력해 주세요', 'bad'); $('#a-model').focus(); return; }
     const fields = {
-      name: $('#a-name').value.trim(),
+      name: maskName($('#a-name').value),
       phone4: $('#a-phone').value.replace(/\D/g, ''),
       model,
       symptom: $('#a-sym').value.trim(),
@@ -929,7 +995,7 @@ function renderAddForm(id) {
       await saveItem(n);
       if (n.urgent) toast('🚨 긴급으로 등록했어요', 'bad');
       // 직접 입력한 건은 다음 화면에서 바로 수리 기록 작성
-      history.replaceState(null, '', '#/todo');
+      history.replaceState(null, '', '#/in');
       go(`#/item/${n.id}`);
     }
   });
@@ -956,7 +1022,7 @@ function renderImport() {
   const pi = state.pendingImport;
   if (!pi) return go('#/more');
   setTitle('입고리스트 확인');
-  setBack('#/todo', '취소');
+  setBack('#/in', '취소');
   const { prep } = pi;
   const map = pi.map || (pi.map = { ...prep.map });
   const rows = Excel.toItems(prep, map);
@@ -1026,12 +1092,12 @@ async function doImport() {
   state.items.push(...items);
   state.pendingImport = null;
   state.batch = b.id;
-  state.filter = 'all';
+  state.filters = { in: 'all', todo: 'all' };
   state.query = '';
   updateCounts();
   toast(`${items.length}건을 추가했어요`, 'ok');
   history.replaceState(null, '', '#/more');
-  go('#/todo');
+  go('#/in');
 }
 
 const SAMPLE_MODELS = [
@@ -1058,8 +1124,8 @@ async function addSample() {
   const tech = Settings.data.tech || '김기사';
   const rows = [
     [{ name: '김*수', phone4: '3821', model: 'WM-T21A 세탁기', symptom: '탈수할 때 소리가 크고 멈춤', urgent: true }],
-    [{ name: '이*희', phone4: '5530', model: 'RF-850D 냉장고', symptom: '냉동실은 되는데 냉장실이 시원하지 않음' }],
-    [{ name: '박*호', phone4: '1047', model: 'MW-23K 전자레인지', symptom: '돌아가는데 데워지지 않음' }],
+    [{ name: '이*희', phone4: '5530', model: 'RF-850D 냉장고', symptom: '냉동실은 되는데 냉장실이 시원하지 않음', serial: '1180', mfg: '2021-08', accessories: ['선반', '전원선'] }],
+    [{ name: '박*호', phone4: '1047', model: 'MW-23K 전자레인지', symptom: '돌아가는데 데워지지 않음', serial: '0442', mfg: 'unknown', noAcc: true }],
     [{ name: '최*영', phone4: '7712', model: 'AC-09S 에어컨', symptom: '전원이 안 켜짐' }],
     [{ name: '정*아', phone4: '2298', model: 'VC-S70 청소기', symptom: '흡입력이 약함, 타는 냄새' }],
     [{ name: '한*진', phone4: '3390', model: 'WM-T21A 세탁기', symptom: '물이 안 빠짐', serial: '0381', mfg: '2022-05',
@@ -1083,9 +1149,9 @@ async function addSample() {
   await DB.items.putMany(items);
   state.batches.push(b);
   state.items.push(...items);
-  state.batch = 'all'; state.filter = 'all'; state.query = '';
+  state.batch = 'all'; state.filters = { in: 'all', todo: 'all' }; state.query = '';
   updateCounts();
-  toast('연습용 예시 8건을 넣었어요 (긴급 1 · 해피콜 전 1 · 출고 대기 1 · 출고 1)');
+  toast('연습용 예시 8건을 넣었어요 (입고 3 · 수리 대기 2 · 수리 완료 3)');
   route();
 }
 
@@ -1404,7 +1470,7 @@ const tiles = sm => `
 function renderMe() {
   const me = Settings.data.tech;
   setTitle(`${me}님 실적`);
-  setBack(prevHash && !prevHash.startsWith('#/me') ? prevHash.split('?')[0] : '#/todo', '돌아가기');
+  setBack(prevHash && !prevHash.startsWith('#/me') ? prevHash.split('?')[0] : '#/in', '돌아가기');
   const list = doneRecords(me);
   const p = state.mePeriod;
   $('#view').innerHTML = `
@@ -1615,7 +1681,7 @@ async function deleteItems(ids) {
 const actions = {
   // 바로 앞 화면이 돌아갈 곳이면 뒤로가기(휴대폰 뒤로 버튼과 같게), 아니면 그 화면으로 바꿈
   back: () => {
-    const target = backTarget || '#/todo';
+    const target = backTarget || '#/in';
     if (prevHash && prevHash.split('?')[0] === target) history.back();
     else location.replace(target);
   },
@@ -1676,7 +1742,7 @@ const actions = {
     if (r) r.textContent = el.dataset.tip;
   },
   'admin-off': () => { Settings.set('admin', false); toast('관리자 모드를 껐어요'); renderMore(); },
-  'go-todo': () => { state.filter = 'all'; state.batch = 'all'; state.query = ''; go('#/todo'); },
+  'go-todo': () => { state.filters = { in: 'all', todo: 'all' }; state.batch = 'all'; state.query = ''; go('#/todo'); },
   'open-ship': el => go('#/shipitem/' + el.dataset.id),
   'cost-pick': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
@@ -1729,6 +1795,7 @@ const actions = {
   acc: el => {
     const v = el.dataset.v;
     cur.accessories = cur.accessories.includes(v) ? cur.accessories.filter(x => x !== v) : [...cur.accessories, v];
+    if (cur.accessories.length && cur.noAcc) { cur.noAcc = false; $('#f-noacc').checked = false; $('#chips-acc').classList.remove('is-off'); }
     el.classList.toggle('on');
     el.setAttribute('aria-pressed', cur.accessories.includes(v));
     touch();
@@ -1780,7 +1847,7 @@ const actions = {
     const list = state.items.filter(it => it.status !== 'wait' && it.repairDate === date).sort((a, b) => (a.doneAt || '').localeCompare(b.doneAt || ''));
     if (list.length) downloadPDF(list, `수리내역서_${date}_${list.length}장.pdf`);
   },
-  filter: el => { state.filter = el.dataset.f; renderCards('todo'); },
+  filter: el => { state.filters[el.dataset.kind] = el.dataset.f; renderCards(el.dataset.kind); },
   result: el => { cur.result = el.dataset.k; renderResults(); touch(); },
   chip: el => {
     const f = el.dataset.field, v = el.dataset.v;
@@ -1850,7 +1917,7 @@ const actions = {
     cur = null;
     await deleteItems([id]);
     toast('지웠어요');
-    go('#/todo');
+    go('#/in');
   },
   export: exportExcel,
   backup,
@@ -1876,7 +1943,7 @@ const actions = {
     state.items = []; state.batches = [];
     updateCounts();
     toast('모두 지웠어요');
-    go('#/todo');
+    go('#/in');
   },
 };
 

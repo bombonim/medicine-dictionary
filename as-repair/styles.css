@@ -76,7 +76,7 @@ body.with-bottom-bar main { padding-bottom: calc(7rem + var(--safe-b)); }
 /* ── 아래 탭 ── */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--surface); border-top: 1px solid var(--line);
   padding-bottom: var(--safe-b);
   box-shadow: 0 -4px 16px rgba(0, 0, 0, .06);
@@ -508,3 +508,10 @@ details.card[open] summary::before { content: "▾ "; }
 .parts-hint { margin: -.2rem 0 .6rem; }
 .parts-hint .k-new { color: var(--accent); }
 .parts-hint .k-used { color: var(--warn); }
+
+/* 입고 탭 */
+.tabbar a[data-tab="in"] .count { background: var(--info); }
+@media (max-width: 719px) { .tabbar a { font-size: .8rem; padding: 0 .1rem; } }
+.tab-hint { margin: 0 0 .6rem; }
+.chips.is-off { opacity: .45; }
+.name-preview { margin-top: -.3rem; color: var(--accent); }
