@@ -69,6 +69,65 @@ const Settings = {
   },
 };
 
+// ───────── 권한 ─────────
+// 관리자는 전부, 기사는 관리자가 골라 준 것만
+const PERMS = [
+  ['import', '엑셀 입고리스트 불러오기', '물류팀 엑셀로 제품 목록 올리기'],
+  ['export', '엑셀 내보내기 · 내역서 모아 받기', '수리 결과 엑셀 · PDF'],
+  ['delete', '제품 · 묶음 지우기', '잘못 들어온 제품을 목록에서 지움'],
+  ['models', '모델별 부속품 · 부품 관리', '모델 추가 · 고치기 · 지우기'],
+  ['team', '기사별 실적 비교', '모든 기사의 실적 보기'],
+  ['backup', '백업 만들기 · 불러오기', ''],
+  ['hours', '사용 시간 · 휴일 관리', '시간 더 열어주기 · 휴일 넣기'],
+  ['anytime', '시간 제한 없이 사용', '주말 · 밤에도 앱을 씀'],
+];
+const PERM_SHORT = { import: '입고 엑셀', export: '내보내기', delete: '지우기', models: '모델 관리', team: '실적 비교', backup: '백업', hours: '사용 시간', anytime: '시간 제한 없음' };
+const can = p => Cloud.me?.role === 'admin' || (Cloud.me?.perms || []).includes(p);
+
+// ───────── 사용 시간 (한국 시간 기준) ─────────
+const DAY_KO = ['', '월', '화', '수', '목', '금', '토', '일'];
+const DEF_HOURS = { start: '08:25', end: '17:35', days: [1, 2, 3, 4, 5] };
+const hoursOf = () => ({ ...DEF_HOURS, ...(Cloud.status?.hours || {}) });
+function hoursText(h = hoursOf()) {
+  const d = [...h.days].map(Number).sort((a, b) => a - b);
+  const days = d.join(',') === '1,2,3,4,5' ? '평일(월~금)' : d.map(x => DAY_KO[x]).join('·');
+  return `${days} ${h.start} ~ ${h.end}`;
+}
+const kst = ms => { const d = new Date(ms + 9 * 3600e3).toISOString(); return { date: d.slice(0, 10), dow: new Date(ms + 9 * 3600e3).getUTCDay() || 7, hm: d.slice(11, 16) }; };
+const serverNow = () => Date.now() + (Cloud.status?.skew || 0);
+const kstMs = (date, hm) => Date.parse(`${date}T${hm}:00+09:00`);
+const holidayOn = date => (Cloud.status?.holidays || []).find(x => x.day === date);
+const extraAt = t => (Cloud.status?.extra || []).find(e => Date.parse(e.start_at) <= t && t < Date.parse(e.end_at));
+// 일반 직원이 지금 쓸 수 있는 시간인지 (서버와 같은 규칙)
+function openForAll(t = serverNow()) {
+  if (extraAt(t)) return true;
+  const h = hoursOf(), k = kst(t);
+  if (!h.days.map(Number).includes(k.dow) || holidayOn(k.date)) return false;
+  return k.hm >= h.start && k.hm < h.end;
+}
+const freePass = () => can('anytime');   // 관리자 · '시간 제한 없이' 권한
+const localOpen = () => !Cloud.me || !Cloud.status || freePass() || openForAll();
+// 다음에 열리는 때
+function nextOpen(t = serverNow()) {
+  const h = hoursOf();
+  let best = Infinity;
+  for (const e of Cloud.status?.extra || []) { const a = Date.parse(e.start_at); if (a > t && a < best) best = a; }
+  for (let i = 0; i < 21; i++) {
+    const k = kst(t + i * 864e5);
+    if (!h.days.map(Number).includes(k.dow) || holidayOn(k.date)) continue;
+    const a = kstMs(k.date, h.start);
+    if (a > t && a < best) best = a;
+  }
+  return best === Infinity ? null : best;
+}
+function fmtKst(ms, withTime = true) {
+  const k = kst(ms), n = kst(serverNow());
+  const [, m, d] = k.date.split('-').map(Number);
+  const day = k.date === n.date ? '오늘' : k.date === kst(serverNow() + 864e5).date ? '내일' : '';
+  const label = `${m}월 ${d}일 (${DAY_KO[k.dow]})`;
+  return (day ? `${day} ${label}` : label) + (withTime ? ` ${k.hm}` : '');
+}
+
 // 모델별 부속품·부품 목록 (설정에서 등록)
 const modelKey = s => String(s || '').toUpperCase().replace(/[^0-9A-Z가-힣]/g, '');
 function modelExact(name) { const k = modelKey(name); return k ? Settings.data.models.find(m => modelKey(m.model) === k) || null : null; }
@@ -302,12 +361,13 @@ async function route() {
   document.body.classList.toggle('with-tabbar', !!tab);
   setBack(null);
   $('#btn-me').hidden = !tab || !Cloud.me;
-  $('#tab-more-label').textContent = Settings.data.admin ? '엑셀 · 설정' : '설정';
+  $('#tab-more-label').textContent = can('import') || can('export') ? '엑셀 · 설정' : '설정';
   $('#me-ini').textContent = Settings.data.tech;
   if (!Cloud.me) return renderLogin();
   try {
-    // 엑셀 · 설정의 관리 화면은 주소로 직접 들어와도 관리자만
-    if (['models', 'model', 'print', 'import'].includes(page) && !Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/more'); }
+    // 엑셀 · 설정의 관리 화면은 주소로 직접 들어와도 권한이 있어야 함
+    const need = { models: 'models', model: 'models', print: 'export', import: 'import', hours: 'hours' }[page];
+    if (need && !can(need)) { toast('권한이 없어요. 관리자에게 부탁해 주세요.', 'bad'); return go('#/more'); }
     switch (page) {
       case 'done': return await renderList('done');
       case 'todo': return await renderList('todo');
@@ -316,6 +376,7 @@ async function route() {
       case 'shipitem': return await renderShip(id);
       case 'models': return await renderModels();
       case 'staff': return await renderStaff();
+      case 'hours': return await renderHours();
       case 'me': return await renderMe();
       case 'team': return await renderTeam();
       case 'model': return await renderModelEdit(decodeURIComponent(id || ''));
@@ -447,7 +508,7 @@ function renderList(kind) {
       <div class="welcome">
         <div class="welcome-icon">📋</div>
         <h2>아직 들어온 제품이 없어요</h2>
-        <p>${Settings.data.admin ? '<b>엑셀 · 설정</b> 탭에서 물류팀 엑셀을 불러오면<br>제품 목록이 여기에 나와요.' : '관리자가 입고리스트를 올리면<br>제품 목록이 여기에 나와요.'}</p>
+        <p>${can('import') ? '<b>엑셀 · 설정</b> 탭에서 물류팀 엑셀을 불러오면<br>제품 목록이 여기에 나와요.' : '관리자가 입고리스트를 올리면<br>제품 목록이 여기에 나와요.'}</p>
         <button class="btn btn-ghost btn-xl" data-act="add">한 건 직접 입력하기</button>
         ${Settings.data.admin ? `<button class="btn btn-link" data-act="sample">연습용 예시로 먼저 해보기</button>` : ''}
       </div>`;
@@ -646,7 +707,7 @@ function renderItem(id) {
         </div>
       </section>
 
-      ${Settings.data.admin ? `<button class="btn btn-ghost btn-block danger-text" data-act="delete-item">이 제품 목록에서 지우기 <small>관리자</small></button>` : ''}
+      ${can('delete') ? `<button class="btn btn-ghost btn-block danger-text" data-act="delete-item">이 제품 목록에서 지우기</button>` : ''}
     </div>
     <div class="bottom-bar">
       <button class="btn btn-primary btn-xl btn-block" data-act="complete">${wasDone ? '고친 내용 저장하기' : '작성 완료'}</button>
@@ -731,7 +792,7 @@ function renderAcc() {
   $('#chips-acc').innerHTML = (list.length
     ? list.map(v => `<button class="chip big ${cur.accessories.includes(v) ? 'on' : ''}" data-act="acc" data-v="${esc(v)}" aria-pressed="${cur.accessories.includes(v)}">${esc(v)}</button>`).join('')
     : `<p class="hint">이 모델은 아직 부속품 목록이 없어요.</p>`)
-    + (Settings.data.admin ? `<a class="chip big add" href="${modelLink(cur.model)}">⚙ ${info ? '부속품 목록 고치기' : '설정에서 부속품 등록'}</a>` : '');
+    + (can('models') ? `<a class="chip big add" href="${modelLink(cur.model)}">⚙ ${info ? '부속품 목록 고치기' : '설정에서 부속품 등록'}</a>` : '');
 }
 
 function renderResults() {
@@ -783,7 +844,7 @@ function renderParts() {
         const cls = !p ? '' : p.used ? 'used' : 'on';
         return `<button class="chip big ${cls}" data-act="part-pick" data-v="${esc(n)}" aria-pressed="${!!p}">${p?.used ? '<em>중고</em>' : ''}${esc(n)}</button>`;
       }).join('')
-    : `<p class="hint">이 모델은 등록된 부품이 없어요.${Settings.data.admin ? ` <a href="${modelLink(cur.model)}">설정에서 부품 등록하기</a>` : ' 관리자에게 등록을 부탁해 주세요.'}</p>`;
+    : `<p class="hint">이 모델은 등록된 부품이 없어요.${can('models') ? ` <a href="${modelLink(cur.model)}">설정에서 부품 등록하기</a>` : ' 관리자에게 등록을 부탁해 주세요.'}</p>`;
   $('#parts').innerHTML = cur.parts.map((p, i) => `
     <div class="part-row ${p.used ? 'is-used' : ''}">
       ${p.custom ? `<input class="input" data-part="${i}" value="${esc(p.name)}" placeholder="부품 이름 입력" autocomplete="off">` : `<div class="part-name">${esc(p.name)}</div>`}
@@ -1289,7 +1350,7 @@ async function backup() {
 
 // 백업 불러오기 (관리자): 서버에 없는 기록만 새로 넣음. 이미 있거나 지운 기록은 건드리지 않음
 async function restore() {
-  if (!Settings.data.admin) return;
+  if (!can('backup')) return;
   const file = await pickFile('file-backup');
   if (!file) return;
   let data;
@@ -1312,15 +1373,19 @@ async function restore() {
 // ───────────────────────── 엑셀 · 설정 화면 ─────────────────────────
 function renderMore() {
   const isAdmin = Settings.data.admin;
-  setTitle(isAdmin ? '엑셀 · 설정' : '설정');
+  const excel = can('import') || can('export');
+  setTitle(excel ? '엑셀 · 설정' : '설정');
   const batches = [...state.batches].sort((a, b) => b.importedAt.localeCompare(a.importedAt));
   const fs = Settings.data.fontSize;
+  const myPerms = (Cloud.me?.perms || []).filter(p => PERM_SHORT[p]);
   const account = `
       <section class="card">
         <div class="label">내 계정</div>
         <div class="tech-fixed">${esc(Settings.data.tech) || '-'} <small>${isAdmin ? '관리자' : '기사'}</small></div>
+        ${!isAdmin && myPerms.length ? `<div class="perm-badges">${myPerms.map(p => `<span class="badge tone-info">${PERM_SHORT[p]}</span>`).join('')}</div>` : ''}
         <p class="hint">수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.${isAdmin ? '' : ' 이니셜은 관리자가 바꿀 수 있어요.'}</p>
-        ${isAdmin ? `<a class="btn btn-primary btn-lg btn-block" href="#/staff">👥 직원 관리 <small>추가 · 비밀번호 · 막기</small></a>` : ''}
+        <p class="hint">앱 사용 시간: <b>${esc(hoursText())}</b> · 휴일 빼고${freePass() ? ' <small>(나는 시간 제한 없음)</small>' : ''}</p>
+        ${isAdmin ? `<a class="btn btn-primary btn-lg btn-block" href="#/staff">👥 직원 관리 <small>추가 · 비밀번호 · 권한 · 막기</small></a>` : ''}
         <button class="btn btn-ghost btn-lg btn-block" data-act="logout">로그아웃</button>
       </section>
       <section class="card">
@@ -1329,31 +1394,28 @@ function renderMore() {
           ${[['xs', '아주<br>작게'], ['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '아주<br>크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}" aria-pressed="${fs === k}">${l}</button>`).join('')}
         </div>
       </section>`;
-  // 기사: 내 계정 · 글자 크기만 보임 (나머지는 관리자만)
-  if (!isAdmin) {
-    $('#view').innerHTML = `<div class="page"><h2 class="step plain">설정</h2>${account}
-      <p class="ver">AS 수리내역 · 서버에 저장돼요 · 인터넷이 잠깐 끊겨도 쓸 수 있어요</p></div>`;
-    return;
-  }
-  $('#view').innerHTML = `
-    <div class="page">
-      <h2 class="step plain">입고리스트</h2>
+  const parts = [];
+  // 입고리스트: 불러오기 권한 / 묶음 지우기 권한
+  if (can('import') || (can('delete') && batches.length)) {
+    parts.push(`<h2 class="step plain">입고리스트</h2>`);
+    if (can('import')) parts.push(`
       <section class="card">
         <button class="btn btn-primary btn-xl btn-block" data-act="import">📥 엑셀 입고리스트 불러오기</button>
         <p class="hint">물류팀 엑셀(.xlsx · .xls · .csv)의 <b>이름 · 연락처 · 모델명 · 증상</b> 칸을 자동으로 찾아요.</p>
         <button class="btn btn-ghost btn-lg btn-block" data-act="add">＋ 한 건 직접 입력</button>
-      </section>
-      ${batches.length ? `
+      </section>`);
+    if (batches.length) parts.push(`
       <section class="card">
         <div class="label">불러온 묶음</div>
         <ul class="batch-list">${batches.map(b => {
           const its = state.items.filter(x => x.batchId === b.id);
           const done = its.filter(x => x.status === 'done').length;
           return `<li><div><b>${esc(b.label)}</b><small>${done} / ${its.length}건 끝남${b.fileName ? ' · ' + esc(b.fileName) : ''}</small></div>
-            ${Settings.data.admin ? `<button class="btn btn-small btn-ghost danger-text" data-act="del-batch" data-id="${b.id}">지우기</button>` : ''}</li>`;
+            ${can('delete') ? `<button class="btn btn-small btn-ghost danger-text" data-act="del-batch" data-id="${b.id}">지우기</button>` : ''}</li>`;
         }).join('')}</ul>
-      </section>` : ''}
-
+      </section>`);
+  }
+  if (can('export')) parts.push(`
       <h2 class="step plain">보고 · 내보내기</h2>
       <section class="card">
         <div class="label">수리 결과 엑셀로 저장</div>
@@ -1368,27 +1430,33 @@ function renderMore() {
         <div class="label">수리내역서 모아 PDF 다운로드</div>
         <p class="hint">날짜를 고르면 그날 작성한 내역서를 PDF 파일 하나로 받아요.</p>
         <a class="btn btn-ghost btn-lg btn-block" href="#/print/${today()}">📄 오늘 내역서 모아 보기</a>
-      </section>
-
-      <h2 class="step plain">설정</h2>${account}
+      </section>`);
+  parts.push(`<h2 class="step plain">설정</h2>${account}`);
+  if (can('hours')) parts.push(`
+      <section class="card">
+        <div class="label">사용 시간 · 휴일</div>
+        <p class="hint">일반 직원은 <b>${esc(hoursText())}</b>에만 쓸 수 있어요. 휴일 · 다른 시간에 일해야 하면 <b>시간 더 열어주기</b>를 해 주세요.</p>
+        <a class="btn btn-ghost btn-lg btn-block" href="#/hours">🕘 사용 시간 관리하기</a>
+      </section>`);
+  if (can('models')) parts.push(`
       <section class="card">
         <div class="label">모델별 부속품 · 부품</div>
         <p class="hint">모델마다 <b>부속품</b>(입고 때 체크)과 <b>교체 부품</b>(수리 때 고름)을 미리 넣어 두면 눌러서 고를 수 있어요.</p>
         <a class="btn btn-ghost btn-lg btn-block" href="#/models">⚙ 모델 ${Settings.data.models.length}개 관리하기</a>
-      </section>
-
+      </section>`);
+  if (can('backup') || isAdmin) parts.push(`
       <h2 class="step plain">백업</h2>
       <section class="card">
         <p class="notice">기록은 <b>서버</b>에 저장돼서 모든 직원이 같은 내용을 봐요. 백업 파일은 만일을 위한 사본이에요 (사진은 빠져요).</p>
         <div class="row2">
           <button class="btn btn-ghost btn-lg" data-act="backup">백업 파일 만들기</button>
-          ${Settings.data.admin ? `<button class="btn btn-ghost btn-lg" data-act="restore">백업 불러오기</button>` : ''}
+          <button class="btn btn-ghost btn-lg" data-act="restore">백업 불러오기</button>
         </div>
-        ${Settings.data.admin ? `<button class="btn btn-ghost btn-block danger-text" data-act="wipe">모든 기록 지우기 <small>관리자</small></button>` : ''}
-      </section>
-      ${Settings.data.admin ? `<button class="btn btn-link btn-block" data-act="sample">${state.batches.some(b => b.sample) ? '연습용 예시 새로 넣기' : '연습용 예시 넣기'} <small>관리자 · 모든 직원에게 보여요</small></button>` : ''}
-      <p class="ver">AS 수리내역 · 서버에 저장돼요 · 인터넷이 잠깐 끊겨도 쓸 수 있어요</p>
-    </div>`;
+        ${isAdmin ? `<button class="btn btn-ghost btn-block danger-text" data-act="wipe">모든 기록 지우기 <small>관리자</small></button>` : ''}
+      </section>`);
+  if (isAdmin) parts.push(`<button class="btn btn-link btn-block" data-act="sample">${state.batches.some(b => b.sample) ? '연습용 예시 새로 넣기' : '연습용 예시 넣기'} <small>관리자 · 모든 직원에게 보여요</small></button>`);
+  $('#view').innerHTML = `<div class="page">${parts.join('')}
+      <p class="ver">AS 수리내역 · 서버에 저장돼요 · 인터넷이 잠깐 끊겨도 쓸 수 있어요</p></div>`;
 }
 
 // ───────────────────────── 출고 ─────────────────────────
@@ -1576,12 +1644,12 @@ function renderMe() {
         <div class="label">처리 결과별 <span class="opt">전체 기간</span></div>
         ${barList(countBy(list, it => resultOf(it.result)?.label || '결과 없음'))}
       </section>
-      ${Settings.data.admin ? `<a class="btn btn-primary btn-lg btn-block" href="#/team">📊 기사별 실적 비교 <small>관리자</small></a>` : ''}
+      ${can('team') ? `<a class="btn btn-primary btn-lg btn-block" href="#/team">📊 기사별 실적 비교</a>` : ''}
     </div>`;
 }
 
 function renderTeam() {
-  if (!Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/me'); }
+  if (!can('team')) { toast('권한이 없어요', 'bad'); return go('#/me'); }
   setTitle('기사별 실적 비교');
   setBack('#/me', '내 실적');
   const all = doneRecords();
@@ -1640,6 +1708,7 @@ async function renderStaff() {
   $('#view').innerHTML = `
     <div class="page">
       <button class="btn btn-primary btn-xl btn-block" data-act="staff-add">＋ 직원 추가</button>
+      <p class="hint"><b>관리자</b>는 모든 기능을 써요. <b>기사</b>에게는 <b>권한 고르기</b>로 필요한 기능만 줄 수 있어요.</p>
       <p class="hint">직원은 <b>이니셜 + 비밀번호 4자리</b>로 로그인해요. 퇴사하거나 휴대폰을 잃어버리면 <b>막기</b>를 눌러 주세요. 그 계정으로 로그인한 기기에서 바로 못 써요.</p>
       <ul class="staff-list">
         ${list.map(s => {
@@ -1653,8 +1722,11 @@ async function renderStaff() {
               ${locked ? '<span class="badge tone-warn">비밀번호 잠김</span>' : ''}
               ${self ? '<span class="badge tone-info">나</span>' : ''}
             </div>
+            ${s.role === 'admin' ? '<small class="perm-note">모든 권한 · 시간 제한 없음</small>'
+              : `<div class="perm-badges">${(s.perms || []).filter(p => PERM_SHORT[p]).map(p => `<span class="badge tone-info">${PERM_SHORT[p]}</span>`).join('') || '<small class="perm-note">추가 권한 없음 · 기본 기능만</small>'}</div>`}
             <small>수리 완료 ${cnt(s.ini)}건 · 마지막 로그인 ${s.last_login_at ? esc(fmtWhen(s.last_login_at)) : '없음'}</small>
             <div class="staff-btns">
+              ${s.role === 'admin' ? '' : `<button class="btn btn-primary btn-small" data-act="staff-perms" data-id="${s.id}" data-ini="${esc(s.ini)}" data-perms="${esc((s.perms || []).join(','))}">권한 고르기</button>`}
               <button class="btn btn-ghost btn-small" data-act="staff-pin" data-id="${s.id}" data-ini="${esc(s.ini)}">비밀번호 다시 정하기</button>
               <button class="btn btn-ghost btn-small" data-act="staff-rename" data-id="${s.id}" data-ini="${esc(s.ini)}">이니셜 바꾸기</button>
               ${locked ? `<button class="btn btn-ghost btn-small" data-act="staff-unlock" data-id="${s.id}">잠김 풀기</button>` : ''}
@@ -1665,6 +1737,91 @@ async function renderStaff() {
         }).join('')}
       </ul>
     </div>`;
+}
+
+// ───────────────────────── 사용 시간 · 휴일 (권한: hours) ─────────────────────────
+async function renderHours() {
+  setTitle('사용 시간 · 휴일');
+  setBack('#/more', '설정');
+  try { await Cloud.refreshMe(); } catch { /* 인터넷이 없으면 저장된 정보로 보여 줌 */ }
+  const st = Cloud.status || {};
+  const h = hoursOf();
+  const t = serverNow(), k = kst(t);
+  const open = openForAll(t);
+  const ex = extraAt(t);
+  const hol = holidayOn(k.date);
+  const nx = open ? null : nextOpen(t);
+  const extras = (st.extra || []).filter(e => Date.parse(e.end_at) > t);
+  const hols = (st.holidays || []).filter(x => x.day >= k.date);
+  const range = e => {
+    const a = Date.parse(e.start_at), b = Date.parse(e.end_at);
+    return kst(a).date === kst(b - 1).date ? `${fmtKst(a)} ~ ${kst(b).hm}` : `${fmtKst(a)} ~ ${fmtKst(b)}`;
+  };
+  const endToday = kstMs(k.date, '22:00');
+  $('#view').innerHTML = `
+    <div class="page">
+      <section class="card hours-now ${open ? 'on' : 'off'}">
+        <div class="label">지금 (${fmtKst(t)})</div>
+        <p class="hours-state">일반 직원은 지금 <b>${open ? '쓸 수 있어요' : '쓸 수 없어요'}</b></p>
+        <p class="hint">${ex ? `시간을 더 열어 둔 중이에요 · ${esc(range(ex))}${ex.note ? ' · ' + esc(ex.note) : ''}` : hol ? `오늘은 휴일(${esc(hol.name || '휴일')})이에요.` : open ? `기본 사용 시간 안이에요.` : nx ? `다음에 열리는 때: <b>${fmtKst(nx)}</b>` : ''}</p>
+      </section>
+
+      <h2 class="step plain">시간 더 열어주기 <small>모든 직원</small></h2>
+      <section class="card">
+        <p class="hint">주말 · 휴일 · 늦은 시간에 일해야 할 때 <b>모든 직원</b>이 쓸 수 있게 열어 줘요. 끝나는 시간이 되면 자동으로 닫혀요.</p>
+        <div class="row2">
+          <button class="btn btn-ghost btn-lg" data-act="xh-quick" data-h="1">지금부터 1시간</button>
+          <button class="btn btn-ghost btn-lg" data-act="xh-quick" data-h="3">지금부터 3시간</button>
+        </div>
+        ${t < endToday ? `<button class="btn btn-ghost btn-lg btn-block" data-act="xh-quick" data-until="${endToday}">지금부터 오늘 밤 10시까지</button>` : ''}
+        <div class="label">날짜 · 시간 정해서 열기</div>
+        <div class="xh-form">
+          <input class="input" type="date" id="xh-day" value="${k.date}" min="${k.date}">
+          <div class="row2">
+            <label class="xh-time"><span>시작</span><input class="input" type="time" id="xh-start" value="08:00"></label>
+            <label class="xh-time"><span>끝</span><input class="input" type="time" id="xh-end" value="18:00"></label>
+          </div>
+          <input class="input" id="xh-note" placeholder="메모 (예: 토요일 특근)" maxlength="40">
+          <button class="btn btn-primary btn-lg btn-block" data-act="xh-add">이 시간 열어주기</button>
+        </div>
+        <div class="label">열어 둔 시간</div>
+        ${extras.length ? `<ul class="batch-list">${extras.map(e => `
+          <li><div><b>${esc(range(e))}</b><small>${Date.parse(e.start_at) <= t ? '<b class="good-text">지금 열려 있음</b>' : '예정'}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
+            <button class="btn btn-small btn-ghost danger-text" data-act="xh-del" data-id="${e.id}">취소</button></li>`).join('')}</ul>`
+          : '<p class="hint">열어 둔 시간이 없어요.</p>'}
+      </section>
+
+      <h2 class="step plain">기본 사용 시간</h2>
+      <section class="card">
+        <div class="label">쓸 수 있는 요일</div>
+        <div class="chips day-chips">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button class="chip big ${h.days.map(Number).includes(d) ? 'on' : ''}" data-act="hours-day" data-d="${d}" aria-pressed="${h.days.map(Number).includes(d)}">${DAY_KO[d]}</button>`).join('')}</div>
+        <div class="row2">
+          <label class="xh-time"><span>시작</span><input class="input" type="time" id="h-start" value="${esc(h.start)}"></label>
+          <label class="xh-time"><span>끝</span><input class="input" type="time" id="h-end" value="${esc(h.end)}"></label>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" data-act="hours-save">기본 시간 저장</button>
+        <p class="hint">관리자 · <b>시간 제한 없이 사용</b> 권한이 있는 직원은 언제든 쓸 수 있어요.</p>
+      </section>
+
+      <h2 class="step plain">휴일 · 공휴일</h2>
+      <section class="card">
+        <p class="hint">휴일에는 요일과 상관없이 일반 직원이 쓸 수 없어요. 회사 휴무일도 넣을 수 있어요.</p>
+        <div class="row2">
+          <input class="input" type="date" id="hol-day" min="${k.date}">
+          <input class="input" id="hol-name" placeholder="이름 (예: 창립기념일)" maxlength="20">
+        </div>
+        <button class="btn btn-ghost btn-lg btn-block" data-act="hol-add">＋ 휴일 넣기</button>
+        ${hols.length ? `<ul class="batch-list">${hols.map(x => `
+          <li><div><b>${fmtKst(kstMs(x.day, '12:00'), false)}</b><small>${esc(x.name || '휴일')}</small></div>
+            <button class="btn btn-small btn-ghost danger-text" data-act="hol-del" data-day="${x.day}" data-name="${esc(x.name || '')}">빼기</button></li>`).join('')}</ul>`
+          : '<p class="hint">앞으로 등록된 휴일이 없어요.</p>'}
+      </section>
+    </div>`;
+}
+async function hoursCall(f, okMsg) {
+  try { await f(); toast(okMsg, 'ok'); }
+  catch (e) { tell(esc(e.message)); }
+  await renderHours();
 }
 
 async function askPin(title) {
@@ -1722,7 +1879,7 @@ function renderModelEdit(name) {
         <p class="hint">“${esc(modelDraft.model)}”로 시작하는 모델명에 모두 쓰여요.</p></section>
       ${box('accessories', '부속품', '입고 때 체크해요 · 예: 리모컨, 전원선')}
       ${box('parts', '교체 부품', '수리 때 골라요 · 예: 배수펌프, 메인보드')}
-      <button class="btn btn-ghost btn-block danger-text" data-act="model-del" id="model-del" ${modelExact(modelDraft.model) && Settings.data.admin ? '' : 'hidden'}>이 모델 지우기 <small>관리자</small></button>
+      <button class="btn btn-ghost btn-block danger-text" data-act="model-del" id="model-del" ${modelExact(modelDraft.model) && can('models') ? '' : 'hidden'}>이 모델 지우기</button>
     </div>`;
   renderModelLists();
 }
@@ -1735,7 +1892,7 @@ function renderModelLists() {
       : '<p class="hint">아직 없어요.</p>';
   });
   const del = $('#model-del');
-  if (del) del.hidden = !modelExact(modelDraft.model) || !Settings.data.admin;
+  if (del) del.hidden = !modelExact(modelDraft.model) || !can('models');
 }
 
 // ───────────────────────── PDF 다운로드 ─────────────────────────
@@ -1835,7 +1992,7 @@ const actions = {
     if (!it) return;
     go(it.status === 'done' ? `#/report/${it.id}` : `#/item/${it.id}`);
   },
-  import: () => Settings.data.admin && startImport(),
+  import: () => can('import') && startImport(),
   'do-import': doImport,
   add: () => go('#/add'),
   sample: addSample,
@@ -1870,6 +2027,63 @@ const actions = {
       renderStaff();
     }
   },
+  'staff-perms': async el => {
+    const has = (el.dataset.perms || '').split(',').filter(Boolean);
+    let box;
+    const v = await modal(`
+      <p class="modal-msg"><b>${esc(el.dataset.ini)}</b>님에게 줄 권한</p>
+      <p class="modal-sub">체크한 기능만 쓸 수 있어요. 수리 기록 작성 · 출고 · 해피콜은 모두 기본으로 돼요.</p>
+      <div class="perm-list">${PERMS.map(([k, l, d]) => `
+        <label class="check"><input type="checkbox" value="${k}" ${has.includes(k) ? 'checked' : ''}><span>${l}${d ? `<small>${d}</small>` : ''}</span></label>`).join('')}
+      </div>
+      <div class="modal-btns">
+        <button class="btn btn-ghost" data-close="no">취소</button>
+        <button class="btn btn-primary" data-close="yes">저장</button>
+      </div>`, { onOpen: m => { box = m; } });
+    if (v !== 'yes') return;
+    const perms = [...box.querySelectorAll('input:checked')].map(i => i.value);
+    if (await staffCall('set_perms', { id: el.dataset.id, perms }, `${el.dataset.ini}님 권한을 바꿨어요`)) renderStaff();
+  },
+  'xh-quick': async el => {
+    const a = serverNow();
+    const b = el.dataset.until ? Number(el.dataset.until) : a + Number(el.dataset.h) * 3600e3;
+    const label = el.dataset.until ? '오늘 밤 10시까지' : `${el.dataset.h}시간 동안`;
+    if (!await ask(`지금부터 ${label} 모든 직원이 쓸 수 있게 열까요?`, { ok: '열어주기', sub: `${fmtKst(a)} ~ ${kst(b).hm}` })) return;
+    await hoursCall(() => Cloud.addExtraHours(new Date(a).toISOString(), new Date(b).toISOString(), ''), '시간을 열었어요');
+  },
+  'xh-add': async () => {
+    const day = $('#xh-day').value, st = $('#xh-start').value, en = $('#xh-end').value, note = $('#xh-note').value.trim();
+    if (!day || !st || !en) return tell('날짜와 시작 · 끝 시간을 넣어 주세요.');
+    if (en <= st) return tell('끝 시간이 시작 시간보다 뒤여야 해요.');
+    const a = kstMs(day, st), b = kstMs(day, en);
+    if (b <= serverNow()) return tell('이미 지난 시간이에요.');
+    if (!await ask(`${fmtKst(a)} ~ ${en}`, { ok: '열어주기', sub: '이 시간에 모든 직원이 앱을 쓸 수 있어요.' })) return;
+    await hoursCall(() => Cloud.addExtraHours(new Date(a).toISOString(), new Date(b).toISOString(), note), '시간을 열었어요');
+  },
+  'xh-del': async el => {
+    if (!await ask('열어 둔 시간을 취소할까요?', { ok: '취소하기', cancel: '그대로 두기', danger: true })) return;
+    await hoursCall(() => Cloud.delExtraHours(Number(el.dataset.id)), '취소했어요');
+  },
+  'hours-day': el => { const on = !el.classList.contains('on'); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); },
+  'hours-save': async () => {
+    const days = $$('.day-chips .chip.on').map(b => Number(b.dataset.d));
+    const start = $('#h-start').value, end = $('#h-end').value;
+    if (!days.length) return tell('쓸 수 있는 요일을 하나 이상 골라 주세요.');
+    if (!start || !end || end <= start) return tell('끝 시간이 시작 시간보다 뒤여야 해요.');
+    const h = { start, end, days };
+    if (!await ask('기본 사용 시간을 바꿀까요?', { ok: '저장', sub: `${esc(hoursText(h))} · 휴일 빼고` })) return;
+    await hoursCall(() => Cloud.saveSetting('hours', h), '저장했어요');
+  },
+  'hol-add': async () => {
+    const day = $('#hol-day').value, name = $('#hol-name').value.trim();
+    if (!day) return tell('날짜를 골라 주세요.');
+    await hoursCall(() => Cloud.setHoliday(day, name || '휴일', true), '휴일을 넣었어요');
+  },
+  'hol-del': async el => {
+    if (!await ask(`${fmtKst(kstMs(el.dataset.day, '12:00'), false)} ${esc(el.dataset.name)}을(를) 휴일에서 뺄까요?`, { ok: '빼기', sub: '빼면 그날도 기본 사용 시간에 쓸 수 있어요.' })) return;
+    await hoursCall(() => Cloud.setHoliday(el.dataset.day, el.dataset.name, false), '휴일에서 뺐어요');
+  },
+  'lock-retry': async el => { el.disabled = true; await syncNow(); el.disabled = false; if (lockedNow) toast('아직 사용 시간이 아니에요', 'bad'); },
   'staff-unlock': async el => { if (await staffCall('unlock', { id: el.dataset.id }, '잠김을 풀었어요')) renderStaff(); },
   'staff-role': async el => {
     const toAdmin = el.dataset.role === 'admin';
@@ -1985,7 +2199,7 @@ const actions = {
     renderModelLists();
   },
   'model-del': async () => {
-    if (!Settings.data.admin) return;
+    if (!can('models')) return;
     if (!await ask(`“${esc(modelDraft.model)}” 모델을 지울까요?`, { ok: '지우기', danger: true, sub: '이미 쓴 수리 기록은 그대로 남아요.' })) return;
     Settings.data.models = Settings.data.models.filter(m => m !== modelDraft);
     saveModels();
@@ -2067,7 +2281,7 @@ const actions = {
   'view-photo': el => modal(`<img class="photo-full" src="${el.src}" alt=""><div class="modal-btns"><button class="btn btn-primary" data-close="">닫기</button></div>`),
   complete,
   'delete-item': async () => {
-    if (!Settings.data.admin) return;
+    if (!can('delete')) return;
     if (!await ask(`<b>${esc(cur.name)}</b> · ${esc(cur.model)}<br>이 제품을 목록에서 지울까요?`, { ok: '지우기', danger: true, sub: '작성한 수리 기록도 함께 지워져요.' })) return;
     const id = cur.id;
     clearTimeout(saveTimer); saveTimer = null;
@@ -2076,12 +2290,12 @@ const actions = {
     toast('지웠어요');
     go('#/in');
   },
-  export: () => Settings.data.admin && exportExcel(),
-  backup: () => Settings.data.admin && backup(),
+  export: () => can('export') && exportExcel(),
+  backup: () => can('backup') && backup(),
   restore,
   font: el => { Settings.set('fontSize', el.dataset.k); renderMore(); },
   'del-batch': async el => {
-    if (!Settings.data.admin) return;
+    if (!can('delete')) return;
     const b = batchOf(el.dataset.id);
     const its = state.items.filter(x => x.batchId === b.id);
     const done = its.filter(x => x.status !== 'wait').length;
@@ -2165,21 +2379,29 @@ function syncNow() {
   syncing = (async () => {
     try {
       // 막힌 계정이면 바로 로그아웃
-      if (!(await Cloud.refreshMe())) {
+      const st = await Cloud.refreshMe();
+      if (!st) {
         loginMsg = '사용이 막혔거나 없는 계정이에요. 관리자에게 물어봐 주세요.';
         logoutLocal(true);
         return null;
       }
       $('#me-ini').textContent = Settings.data.tech;
+      // 사용 시간이 아니면 잠금 화면 (로그아웃은 아님)
+      if (!st.can_use) { setLock(true); return null; }
+      const wasLocked = lockedNow;
+      setLock(false);
       const r = await Cloud.pull(state);
       state.items = state.items.map(normItem);
       if (r.models && !sameModels(r.models)) Settings.set('models', r.models);
       updateCounts();
       await Cloud.flushOutbox(state);
+      if (wasLocked) setTimeout(route, 0);
       return r;
     } catch (e) {
       if (!Cloud.isNetErr(e)) console.error(e);
       setNet({ online: false });
+      // 인터넷이 없으면 이 기기에 저장된 시간표로 판단
+      if (Cloud.me) setLock(!localOpen());
       return null;
     } finally { syncing = null; }
   })();
@@ -2247,10 +2469,46 @@ Cloud.on('conflict', ({ id, by, lost }) => {
   };
   if (/^#\/item\//.test(location.hash) && !saveTimer) { pendingNotice = show; routeAndNotice(); } else show();
 });
+Cloud.on('closed', () => syncNow());
+
+// ───────── 사용 시간 잠금 화면 ─────────
+let lockedNow = false;
+function setLock(on) {
+  const el = $('#lock');
+  if (!el) return;
+  const fresh = on && !lockedNow;
+  if (fresh && saveTimer) flush();   // 쓰던 내용은 이 기기에 저장해 두고 열리면 올림
+  lockedNow = on;
+  document.body.classList.toggle('closed', on);
+  el.hidden = !on;
+  if (!on) { el.innerHTML = ''; return; }
+  const t = serverNow(), k = kst(t), hol = holidayOn(k.date), nx = nextOpen(t);
+  el.innerHTML = `
+    <div class="lock-box" role="alertdialog" aria-labelledby="lock-t">
+      <div class="lock-ico" aria-hidden="true">🔒</div>
+      <h2 id="lock-t">지금은 앱을 쓸 수 없는 시간이에요</h2>
+      <p class="lock-hours">사용 시간<br><b>${esc(hoursText())}</b><br><small>주말 · 공휴일은 쉬어요</small></p>
+      ${hol ? `<p class="lock-sub">오늘은 <b>${esc(hol.name || '휴일')}</b>이에요.</p>` : ''}
+      ${nx ? `<p class="lock-next">다음에 열리는 때<br><b>${fmtKst(nx)}</b></p>` : ''}
+      <p class="lock-sub">쓰던 기록은 이 기기에 저장돼 있다가, 열리면 자동으로 서버에 올라가요.<br>급한 일이면 관리자에게 시간을 열어 달라고 해 주세요.</p>
+      <button class="btn btn-primary btn-lg btn-block" data-act="lock-retry">다시 확인하기</button>
+      <button class="btn btn-ghost btn-lg btn-block" data-act="logout">다른 계정으로 로그인</button>
+    </div>`;
+  if (fresh) closeAllModals();
+}
+// 30초마다: 시간이 지나 닫히거나 열렸는지 확인. 잠겨 있을 땐 1분마다 서버에 물어봄 (관리자가 시간을 열었을 수 있음)
+setInterval(() => {
+  if (!Cloud.me || document.hidden) return;
+  const age = Date.now() - (Cloud.status?.fetchedAt || 0);
+  if (localOpen() === lockedNow || age > (lockedNow ? 60e3 : 5 * 60e3)) syncNow().then(r => r?.changed && refreshView());
+  else if (lockedNow) setLock(true);   // 다음에 열리는 때 글자 새로 고침
+}, 30e3);
+
 Cloud.on('signedOut', () => { loginMsg = '로그인이 풀렸어요. 다시 로그인해 주세요.'; logoutLocal(true); });
 
 async function logoutLocal(silent) {
   clearTimeout(saveTimer); saveTimer = null; cur = null;
+  setLock(false);
   await Cloud.signOut();
   await Promise.all([DB.items.clear(), DB.batches.clear(), DB.photos.clear(), DB.outbox.clear()]).catch(() => {});
   state.items = []; state.batches = [];

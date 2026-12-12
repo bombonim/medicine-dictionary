@@ -21,6 +21,17 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const fail = (code: string, message: string, status = 400) => json({ error: code, message }, status);
 
+// 관리자가 기사에게 따로 줄 수 있는 권한
+const PERMS = ['import', 'export', 'delete', 'models', 'team', 'backup', 'hours', 'anytime'];
+const DAY_KO = ['', '월', '화', '수', '목', '금', '토', '일'];
+
+async function hoursText() {
+  const { data } = await admin.from('app_settings').select('value').eq('key', 'hours').maybeSingle();
+  const h = data?.value || { start: '08:25', end: '17:35', days: [1, 2, 3, 4, 5] };
+  const days = [...h.days].sort().join(',') === '1,2,3,4,5' ? '평일' : h.days.map((d: number) => DAY_KO[d]).join('·');
+  return `${days} ${h.start} ~ ${h.end} (휴일 빼고)`;
+}
+
 const normIni = (v: unknown) => String(v ?? '').toUpperCase().replace(/\s+/g, '').slice(0, 6);
 const validIni = (v: string) => /^[A-Z0-9가-힣]{1,6}$/.test(v);
 const validPin = (v: unknown) => /^\d{4}$/.test(String(v ?? ''));
@@ -78,9 +89,16 @@ async function login(iniRaw: unknown, pin: unknown) {
     if (lock) return fail('locked', `비밀번호를 ${MAX_FAIL}번 틀려서 ${LOCK_MIN}분 동안 잠겼어요.`, 423);
     return fail('wrong', `이니셜이나 비밀번호가 맞지 않아요. (${MAX_FAIL - n}번 더 틀리면 잠겨요)`, 401);
   }
-  await admin.from('staff').update({ failed_count: 0, locked_until: null, last_login_at: new Date().toISOString() }).eq('id', s.id);
+  await admin.from('staff').update({ failed_count: 0, locked_until: null }).eq('id', s.id);
+  // 사용 시간이 아니면 로그인시키지 않음 (전체 관리자 · '시간 제한 없음' 권한은 언제나)
+  const { data: ok } = await admin.rpc('can_use', { p_uid: s.id });
+  if (!ok) {
+    await client.auth.signOut().catch(() => {});
+    return fail('closed', `지금은 앱을 쓸 수 없는 시간이에요. 사용 시간: ${await hoursText()}`, 403);
+  }
+  await admin.from('staff').update({ last_login_at: new Date().toISOString() }).eq('id', s.id);
   const { access_token, refresh_token, expires_at } = data.session;
-  return json({ ok: true, session: { access_token, refresh_token, expires_at }, me: { id: s.id, ini: s.ini, role: s.role } });
+  return json({ ok: true, session: { access_token, refresh_token, expires_at }, me: { id: s.id, ini: s.ini, role: s.role, perms: s.perms || [] } });
 }
 
 // 관리자인지 확인 (Authorization: Bearer <로그인 토큰>)
@@ -132,7 +150,7 @@ Deno.serve(async req => {
 
     switch (body.action) {
       case 'list': {
-        const { data } = await admin.from('staff').select('id, ini, role, active, last_login_at, locked_until, created_at').order('created_at');
+        const { data } = await admin.from('staff').select('id, ini, role, perms, active, last_login_at, locked_until, created_at').order('created_at');
         return json({ ok: true, staff: data });
       }
       case 'create': {
@@ -175,6 +193,12 @@ Deno.serve(async req => {
         const { data: n, error } = await admin.rpc('rename_tech', { p_old: target.ini, p_new: ini, p_id: target.id, p_by: me.ini });
         if (error) throw error;
         return json({ ok: true, changed: n });
+      }
+      case 'set_perms': {
+        if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
+        const perms = Array.isArray(body.perms) ? [...new Set((body.perms as unknown[]).map(String).filter(p => PERMS.includes(p)))] : [];
+        await admin.from('staff').update({ perms }).eq('id', target.id);
+        return json({ ok: true, perms });
       }
       case 'unlock': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);

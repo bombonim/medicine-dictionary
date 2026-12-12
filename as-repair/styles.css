@@ -532,3 +532,34 @@ details.card[open] summary::before { content: "▾ "; }
 .staff-btns { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
 .tech-fixed small { font-size: .8rem; color: var(--ink-2); margin-left: .4rem; font-weight: 700; }
 .list-foot { grid-template-columns: 1fr; }
+
+/* 권한 */
+.perm-badges { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .4rem; }
+.perm-note { display: block; color: var(--gray); margin-bottom: .2rem; }
+.perm-list { display: grid; gap: .1rem; margin: .6rem 0 1rem; max-height: 55vh; overflow: auto; text-align: left; }
+.perm-list .check span small { display: block; font-weight: 500; color: var(--gray); font-size: .85rem; }
+.good-text { color: var(--good); }
+
+/* 사용 시간 */
+.hours-now.on { border-left: 6px solid var(--good); }
+.hours-now.off { border-left: 6px solid var(--bad); }
+.hours-state { font-size: 1.2rem; margin: .2rem 0; }
+.hours-now.on .hours-state b { color: var(--good); }
+.hours-now.off .hours-state b { color: var(--bad); }
+.xh-form { display: grid; gap: .6rem; margin-bottom: .8rem; }
+.xh-time { display: grid; gap: .2rem; font-weight: 700; }
+.day-chips { margin: .3rem 0 .8rem; }
+.day-chips .chip { min-width: 3.2rem; justify-content: center; }
+
+/* 잠금 화면 (모달보다 아래) */
+#lock { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 1.2rem; overflow: auto; }
+#lock[hidden] { display: none; }
+body.closed { overflow: hidden; }
+.lock-box { width: 100%; max-width: 28rem; background: var(--surface); border-radius: var(--radius); padding: 1.6rem 1.3rem; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.08); display: grid; gap: .8rem; }
+.lock-ico { font-size: 3rem; line-height: 1; }
+.lock-box h2 { font-size: 1.35rem; margin: 0; }
+.lock-hours { font-size: 1.05rem; margin: 0; }
+.lock-hours b { font-size: 1.25rem; color: var(--accent); }
+.lock-next { margin: 0; padding: .7rem; border-radius: 12px; background: var(--accent-soft); }
+.lock-next b { font-size: 1.2rem; }
+.lock-sub { margin: 0; color: var(--gray); font-size: .95rem; }

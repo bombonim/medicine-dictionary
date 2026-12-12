@@ -18,7 +18,7 @@ const Cloud = (() => {
   const pushing = new Map();    // id → { promise, again }
   let online = navigator.onLine;
   let channel = null;
-  const listeners = { change: [], status: [], conflict: [], signedOut: [] };
+  const listeners = { change: [], status: [], conflict: [], signedOut: [], closed: [] };
   const hooks = {};   // app.js가 채움: cur() = 지금 작성 중인 제품
   const emit = (ev, ...a) => listeners[ev].forEach(f => { try { f(...a); } catch (e) { console.error(e); } });
 
@@ -58,20 +58,28 @@ const Cloud = (() => {
     stop();
     try { await sb.auth.signOut({ scope: 'local' }); } catch {}
     setMe(null);
+    status = null;
+    localStorage.removeItem(STATUS_KEY);
     localStorage.removeItem(SYNC_KEY);
     base.clear();
   }
 
-  // 서버에서 내 계정 상태 확인 (막힌 계정이면 로그아웃)
+  // 서버에서 내 계정 상태 확인 (막힌 계정이면 false → 로그아웃)
+  // 사용 시간 정보(기본 시간 · 휴일 · 추가 허용)도 같이 받아 이 기기에 둠 → 인터넷이 없어도 잠금 판단
+  const STATUS_KEY = 'as-status';
+  let status = null;
+  try { status = JSON.parse(localStorage.getItem(STATUS_KEY) || 'null'); } catch {}
   async function refreshMe() {
     const { data: u, error: ue } = await sb.auth.getUser();
     if (ue && (isNetErr(ue) || ue.status === 0 || !ue.status || ue.status >= 500)) throw ue;   // 인터넷이 끊긴 건 로그아웃 사유가 아님
     if (!u?.user) return false;
-    const { data, error } = await sb.from('staff').select('id, ini, role, active').eq('id', u.user.id).maybeSingle();
+    const { data, error } = await sb.rpc('my_status');
     if (error) throw error;
     if (!data || !data.active) return false;
-    setMe({ id: data.id, ini: data.ini, role: data.role });
-    return true;
+    setMe({ id: data.id, ini: data.ini, role: data.role, perms: data.perms || [] });
+    status = { ...data, fetchedAt: Date.now(), skew: Date.parse(data.now) - Date.now() };
+    localStorage.setItem(STATUS_KEY, JSON.stringify(status));
+    return status;
   }
 
   sb.auth.onAuthStateChange((ev) => {
@@ -177,6 +185,7 @@ const Cloud = (() => {
       res = r;
     } catch (e) {
       if (isNetErr(e)) { setOnline(false); return { status: 'queued' }; }
+      if (/closed/.test(e.message || '')) { emit('closed'); return { status: 'queued' }; }
       throw e;
     }
     if (!online) setOnline(true);
@@ -248,7 +257,14 @@ const Cloud = (() => {
   async function rpc(name, args) {
     const { data, error } = await sb.rpc(name, args);
     if (error) {
-      const e = new Error(isNetErr(error) ? '인터넷 연결을 확인해 주세요.' : /not_admin/.test(error.message) ? '관리자만 할 수 있어요.' : '서버에 저장하지 못했어요.');
+      const m = error.message || '';
+      if (/closed/.test(m)) emit('closed');
+      const e = new Error(isNetErr(error) ? '인터넷 연결을 확인해 주세요.'
+        : /not_admin/.test(m) ? '이 일을 할 권한이 없어요. 관리자에게 부탁해 주세요.'
+        : /closed/.test(m) ? '지금은 앱을 쓸 수 있는 시간이 아니에요.'
+        : /bad_hours|bad_range/.test(m) ? '시작 시간이 끝 시간보다 앞이어야 해요.'
+        : /too_long/.test(m) ? '한 번에 7일까지만 허용할 수 있어요.'
+        : '서버에 저장하지 못했어요.');
       e.cause = error;
       throw e;
     }
@@ -259,6 +275,9 @@ const Cloud = (() => {
   const deleteItems = ids => rpc('delete_items', { p_ids: ids });
   const deleteBatch = id => rpc('delete_batch', { p_id: id });
   const saveSetting = (key, value) => rpc('save_setting', { p_key: key, p_value: value });
+  const addExtraHours = (start, end, note) => rpc('add_extra_hours', { p_start: start, p_end: end, p_note: note || '' });
+  const delExtraHours = id => rpc('del_extra_hours', { p_id: id });
+  const setHoliday = (day, name, on) => rpc('set_holiday', { p_day: day, p_name: name || '', p_on: on });
 
   // ───────── 사진 ─────────
   async function uploadPhoto(pid, blob) {
@@ -325,8 +344,9 @@ const Cloud = (() => {
   return {
     sb, fn, login, bootstrap, signOut, hasSession, refreshMe, pull, pushItem, flushOutbox, start, stop,
     insertItems, saveBatch, deleteItems, deleteBatch, saveSetting, uploadPhoto, downloadPhoto, removePhotos,
-    pendingCount, isNetErr,
+    pendingCount, isNetErr, rpc, addExtraHours, delExtraHours, setHoliday,
     get me() { return me; },
+    get status() { return status; },
     get online() { return online; },
     setBase: (id, data) => base.set(id, JSON.stringify(clean(data))),
     on: (ev, f) => listeners[ev].push(f),
