@@ -302,9 +302,12 @@ async function route() {
   document.body.classList.toggle('with-tabbar', !!tab);
   setBack(null);
   $('#btn-me').hidden = !tab || !Cloud.me;
+  $('#tab-more-label').textContent = Settings.data.admin ? '엑셀 · 설정' : '설정';
   $('#me-ini').textContent = Settings.data.tech;
   if (!Cloud.me) return renderLogin();
   try {
+    // 엑셀 · 설정의 관리 화면은 주소로 직접 들어와도 관리자만
+    if (['models', 'model', 'print'].includes(page) && !Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/more'); }
     switch (page) {
       case 'done': return await renderList('done');
       case 'todo': return await renderList('todo');
@@ -729,7 +732,7 @@ function renderAcc() {
   $('#chips-acc').innerHTML = (list.length
     ? list.map(v => `<button class="chip big ${cur.accessories.includes(v) ? 'on' : ''}" data-act="acc" data-v="${esc(v)}" aria-pressed="${cur.accessories.includes(v)}">${esc(v)}</button>`).join('')
     : `<p class="hint">이 모델은 아직 부속품 목록이 없어요.</p>`)
-    + `<a class="chip big add" href="${modelLink(cur.model)}">⚙ ${info ? '부속품 목록 고치기' : '설정에서 부속품 등록'}</a>`;
+    + (Settings.data.admin ? `<a class="chip big add" href="${modelLink(cur.model)}">⚙ ${info ? '부속품 목록 고치기' : '설정에서 부속품 등록'}</a>` : '');
 }
 
 function renderResults() {
@@ -781,7 +784,7 @@ function renderParts() {
         const cls = !p ? '' : p.used ? 'used' : 'on';
         return `<button class="chip big ${cls}" data-act="part-pick" data-v="${esc(n)}" aria-pressed="${!!p}">${p?.used ? '<em>중고</em>' : ''}${esc(n)}</button>`;
       }).join('')
-    : `<p class="hint">이 모델은 등록된 부품이 없어요. <a href="${modelLink(cur.model)}">설정에서 부품 등록하기</a></p>`;
+    : `<p class="hint">이 모델은 등록된 부품이 없어요.${Settings.data.admin ? ` <a href="${modelLink(cur.model)}">설정에서 부품 등록하기</a>` : ' 관리자에게 등록을 부탁해 주세요.'}</p>`;
   $('#parts').innerHTML = cur.parts.map((p, i) => `
     <div class="part-row ${p.used ? 'is-used' : ''}">
       ${p.custom ? `<input class="input" data-part="${i}" value="${esc(p.name)}" placeholder="부품 이름 입력" autocomplete="off">` : `<div class="part-name">${esc(p.name)}</div>`}
@@ -1309,9 +1312,30 @@ async function restore() {
 
 // ───────────────────────── 엑셀 · 설정 화면 ─────────────────────────
 function renderMore() {
-  setTitle('엑셀 · 설정');
+  const isAdmin = Settings.data.admin;
+  setTitle(isAdmin ? '엑셀 · 설정' : '설정');
   const batches = [...state.batches].sort((a, b) => b.importedAt.localeCompare(a.importedAt));
   const fs = Settings.data.fontSize;
+  const account = `
+      <section class="card">
+        <div class="label">내 계정</div>
+        <div class="tech-fixed">${esc(Settings.data.tech) || '-'} <small>${isAdmin ? '관리자' : '기사'}</small></div>
+        <p class="hint">수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.${isAdmin ? '' : ' 이니셜은 관리자가 바꿀 수 있어요.'}</p>
+        ${isAdmin ? `<a class="btn btn-primary btn-lg btn-block" href="#/staff">👥 직원 관리 <small>추가 · 비밀번호 · 막기</small></a>` : ''}
+        <button class="btn btn-ghost btn-lg btn-block" data-act="logout">로그아웃</button>
+      </section>
+      <section class="card">
+        <div class="label">글자 크기</div>
+        <div class="seg seg-5">
+          ${[['xs', '아주<br>작게'], ['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '아주<br>크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}" aria-pressed="${fs === k}">${l}</button>`).join('')}
+        </div>
+      </section>`;
+  // 기사: 내 계정 · 글자 크기만 보임 (나머지는 관리자만)
+  if (!isAdmin) {
+    $('#view').innerHTML = `<div class="page"><h2 class="step plain">설정</h2>${account}
+      <p class="ver">AS 수리내역 · 서버에 저장돼요 · 인터넷이 잠깐 끊겨도 쓸 수 있어요</p></div>`;
+    return;
+  }
   $('#view').innerHTML = `
     <div class="page">
       <h2 class="step plain">입고리스트</h2>
@@ -1347,20 +1371,7 @@ function renderMore() {
         <a class="btn btn-ghost btn-lg btn-block" href="#/print/${today()}">📄 오늘 내역서 모아 보기</a>
       </section>
 
-      <h2 class="step plain">설정</h2>
-      <section class="card">
-        <div class="label">내 계정</div>
-        <div class="tech-fixed">${esc(Settings.data.tech) || '-'} <small>${Settings.data.admin ? '관리자' : '기사'}</small></div>
-        <p class="hint">수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.${Settings.data.admin ? '' : ' 이니셜은 관리자가 바꿀 수 있어요.'}</p>
-        ${Settings.data.admin ? `<a class="btn btn-primary btn-lg btn-block" href="#/staff">👥 직원 관리 <small>추가 · 비밀번호 · 막기</small></a>` : ''}
-        <button class="btn btn-ghost btn-lg btn-block" data-act="logout">로그아웃</button>
-      </section>
-      <section class="card">
-        <div class="label">글자 크기</div>
-        <div class="seg seg-5">
-          ${[['xs', '아주<br>작게'], ['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '아주<br>크게']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="font" data-k="${k}" aria-pressed="${fs === k}">${l}</button>`).join('')}
-        </div>
-      </section>
+      <h2 class="step plain">설정</h2>${account}
       <section class="card">
         <div class="label">모델별 부속품 · 부품</div>
         <p class="hint">모델마다 <b>부속품</b>(입고 때 체크)과 <b>교체 부품</b>(수리 때 고름)을 미리 넣어 두면 눌러서 고를 수 있어요.</p>
@@ -2066,8 +2077,8 @@ const actions = {
     toast('지웠어요');
     go('#/in');
   },
-  export: exportExcel,
-  backup,
+  export: () => Settings.data.admin && exportExcel(),
+  backup: () => Settings.data.admin && backup(),
   restore,
   font: el => { Settings.set('fontSize', el.dataset.k); renderMore(); },
   'del-batch': async el => {
