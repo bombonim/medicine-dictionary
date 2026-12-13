@@ -563,3 +563,11 @@ body.closed { overflow: hidden; }
 .lock-next { margin: 0; padding: .7rem; border-radius: 12px; background: var(--accent-soft); }
 .lock-next b { font-size: 1.2rem; }
 .lock-sub { margin: 0; color: var(--gray); font-size: .95rem; }
+
+/* 수리 횟수 (체크박스) */
+.chk-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.chk-btn { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: var(--tap); border: 2px solid var(--line); border-radius: 14px; background: #fff; font-weight: 800; font-size: 1.05rem; }
+.chk-btn .box { width: 1.5rem; height: 1.5rem; border: 2px solid var(--gray); border-radius: 6px; flex: none; display: grid; place-items: center; background: #fff; }
+.chk-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.chk-btn.on .box { background: var(--accent); border-color: var(--accent); }
+.chk-btn.on .box::after { content: ''; width: .45rem; height: .8rem; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }

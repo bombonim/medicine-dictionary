@@ -162,7 +162,7 @@ const state = {
 
 function touched(it) {
   return !!(it.serial || it.noSerial || it.mfg || it.result || it.causes?.length || it.actions?.length || it.actionNote ||
-    it.parts?.length || it.memo || it.photos?.length || it.accessories?.length);
+    it.parts?.length || it.repairCount || it.fault || it.memo || it.photos?.length || it.accessories?.length);
 }
 // 제품 정보(시리얼 · 제조년월 · 함께 들어온 부속품)가 다 들어가면 입고 → 수리 대기
 function infoDone(it) {
@@ -194,7 +194,7 @@ function blankItem(fields) {
     id: uid(), batchId: '', seq: 0,
     name: '', phone4: '', model: '', symptom: '', extra: {}, urgent: false,
     serial: '', noSerial: false, mfg: '', accessories: [], noAcc: false,
-    result: '', causes: [], actions: [], actionNote: '', parts: [], costType: '', cost: 0,
+    result: '', causes: [], actions: [], actionNote: '', parts: [], repairCount: '', fault: '', costType: '', cost: 0,
     memo: '', tech: '', repairDate: '', photos: [],
     status: 'wait', createdAt: now, updatedAt: now, doneAt: '',
     happyCall: false, happyCallAt: '', happyCallBy: '',
@@ -686,6 +686,14 @@ function renderItem(id) {
         <div id="parts"></div>
         <button class="btn btn-ghost btn-block" data-act="add-part">＋ 부품 추가</button>
       </section>
+      <section class="card" id="sec-count">
+        <div class="label">수리 횟수 <span class="opt">필요할 때만</span></div>
+        <div class="chk-row" id="count-row"></div>
+      </section>
+      <section class="card" id="sec-fault">
+        <div class="label">고객 과실 <span class="opt">필요할 때만</span></div>
+        <div class="seg" id="fault-row"></div>
+      </section>
       <section class="card" id="sec-photos">
         <div class="label">사진 <span class="opt">필요할 때만 · 최대 6장</span></div>
         <div class="photos" id="photos"></div>
@@ -736,7 +744,7 @@ function renderItem(id) {
     renderMfg($('#f-mfg').value.replace(/\D/g, ''));
     touch();
   });
-  renderSerialCheck(); renderMfg(); renderAcc(); renderResults(); renderChips('causes'); renderChips('actions');
+  renderSerialCheck(); renderMfg(); renderAcc(); renderResults(); renderCountFault(); renderChips('causes'); renderChips('actions');
   renderParts(); renderPhotos();
 }
 
@@ -795,6 +803,15 @@ function renderAcc() {
     + (can('models') ? `<a class="chip big add" href="${modelLink(cur.model)}">⚙ ${info ? '부속품 목록 고치기' : '설정에서 부속품 등록'}</a>` : '');
 }
 
+const REPAIR_COUNTS = [['1', '1회'], ['2', '2회'], ['3+', '3회 이상']];
+const countName = k => (REPAIR_COUNTS.find(c => c[0] === k) || [])[1] || '';
+const faultName = k => (k === 'yes' ? '유' : k === 'no' ? '무' : '');
+// 수리 횟수 (체크박스처럼, 하나만 · 다시 누르면 빠짐) · 고객 과실 (유 / 무)
+function renderCountFault() {
+  const cr = $('#count-row'), fr = $('#fault-row');
+  if (cr) cr.innerHTML = REPAIR_COUNTS.map(([k, l]) => `<button class="chk-btn ${cur.repairCount === k ? 'on' : ''}" data-act="repair-count" data-k="${k}" role="checkbox" aria-checked="${cur.repairCount === k}"><span class="box" aria-hidden="true"></span>${l}</button>`).join('');
+  if (fr) fr.innerHTML = [['yes', '유'], ['no', '무']].map(([k, l]) => `<button class="${cur.fault === k ? 'on' : ''}" data-act="fault" data-k="${k}" aria-pressed="${cur.fault === k}">${l}</button>`).join('');
+}
 function renderResults() {
   $('#results').innerHTML = RESULTS.map(r => `
     <button class="result tone-${r.tone} ${cur.result === r.key ? 'on' : ''}" data-act="result" data-k="${r.key}" aria-pressed="${cur.result === r.key}">
@@ -963,6 +980,8 @@ function reportHTML(it, urls = []) {
         ${row('수리 내용', [esc((it.actions || []).join(', ')), esc(it.actionNote)].filter(Boolean).join('<br>'))}
         ${row('교체 부품 (새것)', partsText(it, false))}
         ${partsText(it, true) ? row('중고 부품', partsText(it, true)) : ''}
+        ${it.repairCount ? row('수리 횟수', countName(it.repairCount)) : ''}
+        ${it.fault ? row('고객 과실', faultName(it.fault)) : ''}
         ${it.costType ? row('수리비', costName(it)) : ''}
         ${row('수리한 날', korDate(it.repairDate))}
         ${row('담당 기사', esc(it.tech))}
@@ -1305,7 +1324,7 @@ async function exportExcel() {
   list = sortItems(list);
   const extraKeys = [...new Set(list.flatMap(it => Object.keys(it.extra || {})))];
   const headers = ['입고 묶음', '순번', ...extraKeys, '긴급', '고객명', '연락처', '모델명', '접수 증상', '진행 상태',
-    '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '중고 부품', '수리일', '담당 기사', '메모', '사진 수', '해피콜', '출고일', '유/무상'];
+    '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '중고 부품', '수리 횟수', '고객 과실', '수리일', '담당 기사', '메모', '사진 수', '해피콜', '출고일', '유/무상'];
   const rows = list.map(it => [
     batchOf(it.batchId)?.label || '', it.seq || '',
     ...extraKeys.map(k => it.extra?.[k] || ''),
@@ -1318,6 +1337,7 @@ async function exportExcel() {
     (it.causes || []).join(', '), (it.actions || []).join(', '), it.actionNote,
     partsText(it, false, ', ', false),
     partsText(it, true, ', ', false),
+    countName(it.repairCount), faultName(it.fault),
     it.repairDate, it.tech, it.memo, (it.photos || []).length || '',
     it.happyCall ? (it.happyCallAt || '').slice(0, 10) : '',
     it.shipped ? it.shipDate : '',
@@ -2217,6 +2237,8 @@ const actions = {
   },
   filter: el => { state.filters[el.dataset.kind] = el.dataset.f; renderCards(el.dataset.kind); },
   result: el => { cur.result = el.dataset.k; renderResults(); touch(); },
+  'repair-count': el => { cur.repairCount = cur.repairCount === el.dataset.k ? '' : el.dataset.k; renderCountFault(); touch(); },
+  fault: el => { cur.fault = cur.fault === el.dataset.k ? '' : el.dataset.k; renderCountFault(); touch(); },
   chip: el => {
     const f = el.dataset.field, v = el.dataset.v;
     cur[f] = cur[f].includes(v) ? cur[f].filter(x => x !== v) : [...cur[f], v];
@@ -2462,7 +2484,7 @@ Cloud.on('conflict', ({ id, by, lost }) => {
   if (!fresh) return;
   const show = () => {
   if (lost.length) {
-    const names = { serial: '시리얼', noSerial: '시리얼', mfg: '제조년월', accessories: '부속품', noAcc: '부속품', result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품', photos: '사진', memo: '메모', status: '진행 상태', costType: '수리비', happyCall: '해피콜', shipped: '출고' };
+    const names = { serial: '시리얼', noSerial: '시리얼', mfg: '제조년월', accessories: '부속품', noAcc: '부속품', result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품', repairCount: '수리 횟수', fault: '고객 과실', photos: '사진', memo: '메모', status: '진행 상태', costType: '수리비', happyCall: '해피콜', shipped: '출고' };
     const list = [...new Set(lost.map(k => names[k] || k))].join(', ');
     tell(`${esc(by || '다른 분')}님이 같은 칸을 먼저 고쳤어요`, `<b>${esc(list)}</b> 칸은 ${esc(by || '다른 분')}님 내용으로 바뀌었어요. 다른 칸은 내 내용과 합쳤어요.`);
   } else toast(`${by || '다른 분'}님 수정 내용과 합쳤어요`);
