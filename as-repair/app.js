@@ -687,11 +687,11 @@ function renderItem(id) {
         <button class="btn btn-ghost btn-block" data-act="add-part">＋ 부품 추가</button>
       </section>
       <section class="card" id="sec-count">
-        <div class="label">수리 횟수 <span class="opt">필요할 때만</span></div>
+        <div class="label">수리 횟수</div>
         <div class="chk-row" id="count-row"></div>
       </section>
       <section class="card" id="sec-fault">
-        <div class="label">고객 과실 <span class="opt">필요할 때만</span></div>
+        <div class="label">고객 과실</div>
         <div class="seg" id="fault-row"></div>
       </section>
       <section class="card" id="sec-photos">
