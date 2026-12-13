@@ -2439,8 +2439,9 @@ function refreshView(changedId) {
   refreshTimer = setTimeout(() => {
     const page = (location.hash.slice(2) || 'in').split(/[/?]/)[0];
     const id = (location.hash.split('/')[2] || '').split('?')[0];
-    if (['in', 'todo', 'done'].includes(page)) { if ($('#cards')) renderCards(page); }
-    else if (page === 'ship') { if ($('#cards')) renderShipCards(); }
+    // 목록 화면: 카드가 있으면 카드만 새로, 없으면(불러오는 중 · 빈 화면) 화면 전체를 다시 그림
+    if (['in', 'todo', 'done'].includes(page)) { if ($('#cards')) renderCards(page); else if (!$('.modal-wrap')) route(); }
+    else if (page === 'ship') { if ($('#cards')) renderShipCards(); else if (!$('.modal-wrap')) route(); }
     else if (['more', 'me', 'team', 'staff'].includes(page)) route();
     else if (['report', 'shipitem'].includes(page) && (!changedId || changedId === id)) route();
   }, 250);
