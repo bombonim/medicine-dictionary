@@ -139,6 +139,7 @@ body.with-bottom-bar main { padding-bottom: calc(7rem + var(--safe-b)); }
 .step { display: flex; align-items: center; gap: .55rem; font-size: 1.2rem; margin: 1.6rem 0 .7rem; }
 .step span { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.05rem; }
 .step.plain { font-size: 1.1rem; color: var(--ink-2); margin-top: 1.4rem; }
+.step span.opt { display: inline; width: auto; height: auto; border-radius: 0; background: none; color: var(--ink-2); font-size: .82rem; }
 
 /* ── 입력칸 ── */
 .input, .select {
