@@ -19,7 +19,7 @@ const FEED = { name: '리브클리어', kcalPerG: 3.7, wet: { time: '22:00', kca
 // 자동급식기 예약표: 날짜별로 그날 적용된 예약을 씀 (바꾼 날 전 기록은 예전 예약 그대로)
 const FEED_PLANS = [
   { from: '', times: ['07:00', '11:00', '15:00', '19:00'], grams: [12, 12, 12, 12] },          // 48g
-  { from: '2026-12-15', times: ['07:00', '10:00', '13:00', '16:00', '19:00'], grams: [12, 12, 6, 12, 12] }, // 54g
+  { from: '2026-12-16', times: ['07:00', '10:00', '13:00', '16:00', '19:00'], grams: [12, 12, 6, 12, 12] }, // 54g
 ];
 const feedPlan = ds => FEED_PLANS.filter(p => p.from <= ds).pop();
 const planGrams = plan => plan.grams.reduce((a, b) => a + b, 0);
