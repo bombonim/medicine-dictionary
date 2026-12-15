@@ -377,6 +377,7 @@ async function route() {
       case 'models': return await renderModels();
       case 'staff': return await renderStaff();
       case 'hours': return await renderHours();
+      case 'activity': return await renderActivity(id);
       case 'me': return await renderMe();
       case 'team': return await renderTeam();
       case 'model': return await renderModelEdit(decodeURIComponent(id || ''));
@@ -1025,6 +1026,7 @@ async function renderReport(id, isNew) {
           <button class="btn btn-ghost btn-lg" data-act="pdf" data-id="${it.id}">📄 PDF 다운로드</button>
           <a class="btn btn-ghost btn-lg" href="#/item/${it.id}">✏ 수정하기</a>
         </div>
+        ${Settings.data.admin ? `<button class="btn btn-ghost btn-block" data-act="item-log" data-id="${it.id}">🕘 이 제품의 변경 이력 <small>관리자</small></button>` : ''}
       </div>
     </div>`;
 }
@@ -1348,6 +1350,7 @@ async function exportExcel() {
     const blob = await Excel.exportRows(headers, rows);
     saveBlob(blob, `수리결과_${today()}.xlsx`);
     toast(`${rows.length}건을 엑셀로 저장했어요`, 'ok');
+    Cloud.logEvent('export_excel', { count: rows.length, scope: scopeBatch === 'all' ? '모든 묶음' : (batchOf(scopeBatch)?.label || '') });
   } catch (e) {
     tell('엑셀 파일을 만들지 못했어요.', esc(e.message || ''));
   }
@@ -1366,6 +1369,7 @@ async function backup() {
   };
   saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `AS수리내역_백업_${today()}.json`);
   toast('백업 파일을 저장했어요 (사진 제외)', 'ok');
+  Cloud.logEvent('backup', { count: data.items.length });
 }
 
 // 백업 불러오기 (관리자): 서버에 없는 기록만 새로 넣음. 이미 있거나 지운 기록은 건드리지 않음
@@ -1387,6 +1391,7 @@ async function restore() {
   for (let i = 0; i < items.length; i += 500) n += (await Cloud.insertItems(items.slice(i, i + 500))).length;
   await syncNow();
   toast(`${n}건을 넣었어요`, 'ok');
+  Cloud.logEvent('restore', { count: n });
   route();
 }
 
@@ -1405,7 +1410,8 @@ function renderMore() {
         ${!isAdmin && myPerms.length ? `<div class="perm-badges">${myPerms.map(p => `<span class="badge tone-info">${PERM_SHORT[p]}</span>`).join('')}</div>` : ''}
         <p class="hint">수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.${isAdmin ? '' : ' 이니셜은 관리자가 바꿀 수 있어요.'}</p>
         <p class="hint">앱 사용 시간: <b>${esc(hoursText())}</b> · 휴일 빼고${freePass() ? ' <small>(나는 시간 제한 없음)</small>' : ''}</p>
-        ${isAdmin ? `<a class="btn btn-primary btn-lg btn-block" href="#/staff">👥 직원 관리 <small>추가 · 비밀번호 · 권한 · 막기</small></a>` : ''}
+        ${isAdmin ? `<a class="btn btn-primary btn-lg btn-block" href="#/staff">👥 직원 관리 <small>추가 · 비밀번호 · 권한 · 막기</small></a>
+        <a class="btn btn-ghost btn-lg btn-block" href="#/activity">🕘 활동 기록 <small>누가 · 언제 · 무엇을 했는지</small></a>` : ''}
         <button class="btn btn-ghost btn-lg btn-block" data-act="logout">로그아웃</button>
       </section>
       <section class="card">
@@ -1713,6 +1719,136 @@ function renderTeam() {
 
 // ───────────────────────── 모델별 부속품 · 부품 ─────────────────────────
 // ───────────────────────── 직원 관리 (관리자) ─────────────────────────
+// ───────────────────────── 활동 기록 (관리자) ─────────────────────────
+// 서버가 직접 남기는 기록이라 직원은 보거나 고칠 수 없음. 고객 이름 · 연락처는 "바뀜"만 남음
+const ACT = {
+  login: ['🔑 로그인', ''], login_fail: ['⚠ 로그인 실패', 'warn'], login_locked: ['⛔ 로그인 잠김', 'bad'], logout: ['로그아웃', ''],
+  import: ['📥 엑셀 올리기', 'info'], add: ['＋ 한 건 직접 입력', 'info'], edit: ['✏ 고침', ''],
+  repair_done: ['🔧 수리 완료', 'good'], repair_hold: ['⏳ 부품 대기', 'warn'],
+  happycall: ['📞 해피콜 완료', 'good'], happycall_undo: ['해피콜 완료 취소', 'warn'],
+  ship: ['📦 출고 완료', 'good'], ship_undo: ['출고 취소', 'warn'],
+  delete: ['🗑 지움', 'bad'], delete_many: ['🗑 묶음 지움', 'bad'], edit_many: ['✏ 여러 건 고침', ''], batch_rename: ['묶음 이름 바꿈', ''],
+  setting_hours: ['🕘 사용 시간 바꿈', 'warn'], setting_models: ['⚙ 모델 목록 바꿈', ''],
+  holiday_add: ['휴일 추가', ''], holiday_del: ['휴일 빼기', ''], extra_add: ['🕘 시간 더 열어줌', 'warn'], extra_del: ['열어준 시간 취소', ''],
+  export_excel: ['📤 엑셀 내려받기', 'warn'], export_pdf: ['📄 PDF 내려받기', 'warn'], backup: ['💾 백업 만들기', 'warn'], restore: ['💾 백업 불러오기', 'warn'],
+  staff_create: ['👤 직원 추가', 'warn'], staff_pin_reset: ['🔑 비밀번호 다시 정함', 'warn'], staff_block: ['⛔ 계정 막음', 'bad'],
+  staff_unblock: ['계정 풀어줌', 'warn'], staff_role: ['역할 바꿈', 'warn'], staff_rename: ['이니셜 바꿈', 'warn'],
+  staff_perms: ['권한 바꿈', 'warn'], staff_unlock: ['잠금 풀어줌', 'warn'],
+};
+const ACT_FIELD = {
+  name: '고객명', phone4: '연락처', model: '모델명', symptom: '접수 증상', urgent: '긴급', extra: '엑셀 기타 칸', seq: '순번', batchId: '입고 묶음',
+  serial: '시리얼', noSerial: '시리얼 없음', mfg: '제조년월', accessories: '입고 부속품', noAcc: '부속품 없음',
+  result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품',
+  repairCount: '수리 횟수', fault: '고객 과실', costType: '수리비', cost: '금액', memo: '메모', tech: '담당 기사', repairDate: '수리일',
+  photos: '사진', status: '진행 상태', happyCall: '해피콜', happyCallBy: '해피콜 한 사람', shipped: '출고', shipDate: '출고일',
+  ini: '이니셜', role: '역할', perms: '권한', label: '묶음 이름',
+};
+const ACT_REASON = { unknown_ini: '없는 이니셜', blocked: '막힌 계정', locked: '잠겨 있는 동안 시도', wrong_pin: '비밀번호 틀림', closed: '사용 시간이 아님' };
+function actVal(k, v) {
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '없음';
+  if (k === 'result') return resultOf(v)?.label || v;
+  if (k === 'status') return STAGES[v]?.label || ({ wait: '입력 전' })[v] || v;
+  if (k === 'costType') return v === 'paid' ? '유상' : v === 'free' ? '무상' : v;
+  if (k === 'fault') return faultName(v) || v;
+  if (k === 'repairCount') return countName(v) || v;
+  if (k === 'role') return v === 'admin' ? '관리자' : '기사';
+  if (k === 'perms') return v.map(p => PERM_SHORT[p] || p).join(', ');
+  if (k === 'photos') return `${v.length}장`;
+  if (k === 'parts') return v.map(p => `${p.name}${p.qty > 1 ? ' ×' + p.qty : ''}${p.used ? '(중고)' : ''}`).join(', ');
+  if (k === 'mfg') return v === 'unknown' ? '알 수 없음' : v;
+  if (typeof v === 'boolean') return v ? '예' : '아니오';
+  if (Array.isArray(v)) return v.join(', ');
+  if (typeof v === 'object') return Object.entries(v).map(([a, b]) => `${a}: ${b}`).join(', ') || '없음';
+  const t = String(v);
+  return t.length > 40 ? t.slice(0, 40) + '…' : t;
+}
+function actLines(r) {
+  const d = r.detail || {}, out = [];
+  for (const [k, pair] of Object.entries(d.changes || {})) {
+    const f = ACT_FIELD[k] || k;
+    if (pair?.[0] === '(바뀜)') { out.push(`<b>${esc(f)}</b> 바뀜`); continue; }
+    out.push(`<b>${esc(f)}</b> ${esc(actVal(k, pair?.[0]))} → ${esc(actVal(k, pair?.[1]))}`);
+  }
+  if (d.reason) out.push(esc(ACT_REASON[d.reason] || d.reason) + (d.count ? ` (${d.count}번째)` : ''));
+  else if (d.count) out.push(`${d.count}건`);
+  if (d.file) out.push(`파일 ${esc(d.file)}`);
+  if (d.scope) out.push(esc(d.scope));
+  if (d.item) out.push(esc(d.item));
+  if (d.date) out.push(`${esc(d.date)} 수리분`);
+  if (d.start && d.end) out.push(`${esc(fmtWhen(d.start))} ~ ${esc(fmtWhen(d.end))}`);
+  if (d.after) out.push(`${esc(d.before ? `${d.before.start}~${d.before.end}` : '')} → <b>${esc(`${d.after.start}~${d.after.end}`)}</b> · ${esc((d.after.days || []).map(x => DAY_KO[x]).join(''))}`);
+  if (d.added?.length) out.push(`추가: ${esc(d.added.join(', '))}`);
+  if (d.removed?.length) out.push(`삭제: ${esc(d.removed.join(', '))}`);
+  if (d.changed?.length) out.push(`수정: ${esc(d.changed.join(', '))}`);
+  return out;
+}
+function actRow(r, withDate) {
+  const [label, tone] = ACT[r.action] || [r.action, ''];
+  const d = new Date(r.at);
+  const when = withDate ? fmtWhen(r.at) : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const item = r.target_id && state.items.find(x => x.id === r.target_id);
+  const target = r.target ? (item && !withDate ? `<a href="#/report/${esc(r.target_id)}">${esc(r.target)}</a>` : esc(r.target)) : '';
+  const lines = actLines(r);
+  return `<div class="act-row${tone ? ' act-' + tone : ''}">
+      <div class="act-time">${esc(when)}</div>
+      <div class="act-body">
+        <div><b class="act-who">${esc(r.actor || '-')}</b> <span class="act-what">${label}</span></div>
+        ${target ? `<div class="act-target">${target}</div>` : ''}
+        ${lines.length ? `<div class="act-lines">${lines.map(l => `<div>${l}</div>`).join('')}</div>` : ''}
+        ${r.ip && !withDate ? `<div class="act-ip">접속 주소 ${esc(r.ip)}</div>` : ''}
+      </div>
+    </div>`;
+}
+const actErr = e => Cloud.isNetErr(e) ? '인터넷에 연결되지 않았어요.'
+  : /get_activity|schema cache|does not exist/i.test(e?.message || '') ? '서버에 활동 기록 기능이 아직 켜지지 않았어요.' : (e?.message || '불러오지 못했어요.');
+async function renderActivity(date) {
+  setTitle('활동 기록');
+  setBack('#/more', '설정');
+  if (!Settings.data.admin) { toast('관리자만 볼 수 있어요', 'bad'); return go('#/more'); }
+  date = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : today();
+  state.actDate = date;
+  const who = state.actWho || '';
+  $('#view').innerHTML = `<div class="empty">불러오는 중이에요…</div>`;
+  const from = new Date(date + 'T00:00:00'), to = new Date(from); to.setDate(to.getDate() + 1);
+  let rows = [];
+  try {
+    if (!state.actStaff) state.actStaff = ((await Cloud.fn('list')).staff || []).map(x => x.ini);
+    rows = await Cloud.getActivity({ from: from.toISOString(), to: to.toISOString(), actor: who || null, limit: 1000 });
+  } catch (e) {
+    $('#view').innerHTML = `<div class="empty">${esc(actErr(e))}</div>`;
+    return;
+  }
+  if (state.actDate !== date) return;
+  const n = a => rows.filter(r => a.includes(r.action)).length;
+  const watch = [
+    ['로그인 실패', n(['login_fail', 'login_locked'])], ['지움', n(['delete', 'delete_many'])],
+    ['내려받기', n(['export_excel', 'export_pdf', 'backup'])], ['계정 · 권한 · 시간 변경', rows.filter(r => /^(staff_|setting_hours|extra_|holiday_)/.test(r.action)).length],
+  ];
+  $('#view').innerHTML = `
+    <div class="page">
+      <section class="card">
+        <div class="act-nav">
+          <button class="btn btn-ghost" data-act="act-day" data-d="-1" aria-label="전날">◀</button>
+          <input id="act-date" class="input" type="date" value="${date}" max="${today()}">
+          <button class="btn btn-ghost" data-act="act-day" data-d="1" aria-label="다음 날" ${date >= today() ? 'disabled' : ''}>▶</button>
+        </div>
+        <label class="label" for="act-who">직원</label>
+        <select id="act-who" class="select">
+          <option value="">모든 직원</option>
+          ${state.actStaff.map(i => `<option value="${esc(i)}" ${i === who ? 'selected' : ''}>${esc(i)}</option>`).join('')}
+        </select>
+        <p class="hint">${esc(korDate(date))} · <b>${rows.length}</b>건${rows.length >= 1000 ? ' (최근 1000건만 보여요)' : ''}</p>
+        <div class="act-watch">${watch.map(([l, c]) => `<span class="badge ${c ? 'tone-warn' : 'tone-gray'}">${l} ${c}</span>`).join('')}</div>
+      </section>
+      <div class="act-list card">
+        ${rows.length ? rows.map(r => actRow(r, false)).join('') : '<div class="empty">이 날 기록이 없어요.</div>'}
+      </div>
+      <p class="hint">기록은 서버가 자동으로 남기고, 관리자도 고치거나 지울 수 없어요. 고객 이름 · 연락처는 값 없이 <b>바뀜</b>만 남아요.</p>
+    </div>`;
+  $('#act-date').addEventListener('change', e => e.target.value && go('#/activity/' + e.target.value));
+  $('#act-who').addEventListener('change', e => { state.actWho = e.target.value; renderActivity(date); });
+}
+
 async function renderStaff() {
   setTitle('직원 관리');
   setBack('#/more', '설정');
@@ -2118,9 +2254,23 @@ const actions = {
   logout: async () => {
     const pend = await Cloud.pendingCount();
     if (!await ask('로그아웃할까요?', { ok: '로그아웃', sub: pend ? `<b class="danger-text">아직 서버에 못 보낸 기록이 ${pend}건 있어요.</b> 인터넷이 연결된 곳에서 로그아웃해 주세요.` : '이 기기에 저장된 사본도 지워요. 기록은 서버에 그대로 있어요.' })) return;
+    await Cloud.logEvent('logout');
     await logoutLocal();
   },
   me: () => go('#/me'),
+  'item-log': async el => {
+    const id = el.dataset.id;
+    const m = modal(`<h3>변경 이력</h3><div id="item-log" class="act-list"><div class="empty">불러오는 중이에요…</div></div>
+      <div class="modal-btns"><button class="btn btn-primary" data-close="">닫기</button></div>`, { sheet: true });
+    let rows = [];
+    try { rows = await Cloud.getActivity({ target: id, limit: 200 }); } catch (e) {
+      $('#item-log').innerHTML = `<div class="empty">${esc(actErr(e))}</div>`; return;
+    }
+    $('#item-log').innerHTML = rows.length ? rows.map(r => actRow(r, true)).join('')
+      : `<div class="empty">이력이 없어요.<br><small>활동 기록 기능이 생기기 전의 일은 남아 있지 않아요.</small></div>`;
+    return m;
+  },
+  'act-day': el => { const d = new Date((state.actDate || today()) + 'T12:00:00'); d.setDate(d.getDate() + Number(el.dataset.d)); go('#/activity/' + ymd(d)); },
   'me-period': el => { state.mePeriod = el.dataset.k; renderMe(); },
   'team-period': el => { state.teamPeriod = el.dataset.k; renderTeam(); },
   'col-tip': el => {
@@ -2228,12 +2378,16 @@ const actions = {
   },
   pdf: el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (it) downloadPDF([it], `수리내역서_${it.name}_${it.model}_${it.repairDate || today()}.pdf`);
+    if (!it) return;
+    downloadPDF([it], `수리내역서_${it.name}_${it.model}_${it.repairDate || today()}.pdf`);
+    Cloud.logEvent('export_pdf', { count: 1, item: [it.name, it.model].filter(Boolean).join(' · ') });
   },
   'pdf-many': el => {
     const date = el.dataset.date;
     const list = state.items.filter(it => it.status !== 'wait' && it.repairDate === date).sort((a, b) => (a.doneAt || '').localeCompare(b.doneAt || ''));
-    if (list.length) downloadPDF(list, `수리내역서_${date}_${list.length}장.pdf`);
+    if (!list.length) return;
+    downloadPDF(list, `수리내역서_${date}_${list.length}장.pdf`);
+    Cloud.logEvent('export_pdf', { count: list.length, date });
   },
   filter: el => { state.filters[el.dataset.kind] = el.dataset.f; renderCards(el.dataset.kind); },
   result: el => { cur.result = el.dataset.k; renderResults(); touch(); },

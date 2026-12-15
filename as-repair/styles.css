@@ -572,3 +572,25 @@ body.closed { overflow: hidden; }
 .chk-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .chk-btn.on .box { background: var(--accent); border-color: var(--accent); }
 .chk-btn.on .box::after { content: ''; width: .45rem; height: .8rem; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+
+/* 활동 기록 (관리자) */
+.act-nav { display: flex; gap: .5rem; align-items: center; margin-bottom: .9rem; }
+.act-nav .input { flex: 1; }
+.act-nav .btn { min-width: var(--tap); }
+.act-watch { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
+.act-list.card { padding: 0; overflow: hidden; }
+.act-row { display: flex; gap: .8rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); border-left: 4px solid transparent; }
+.act-row:last-child { border-bottom: 0; }
+.act-good { border-left-color: var(--good); }
+.act-info { border-left-color: var(--info); }
+.act-warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.act-bad { border-left-color: var(--bad); background: var(--bad-soft); }
+.act-time { min-width: 3.3rem; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.act-body { flex: 1; min-width: 0; line-height: 1.45; }
+.act-who { display: inline-block; padding: 0 .4rem; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+.act-what { font-weight: 600; }
+.act-target { margin-top: .15rem; font-weight: 600; }
+.act-target a { color: var(--accent); }
+.act-lines { margin-top: .2rem; font-size: .9rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.act-ip { margin-top: .2rem; font-size: .75rem; color: var(--ink-3); }
+.modal .act-list { max-height: 60vh; overflow: auto; margin: .5rem -1rem; }

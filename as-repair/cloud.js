@@ -278,6 +278,10 @@ const Cloud = (() => {
   const addExtraHours = (start, end, note) => rpc('add_extra_hours', { p_start: start, p_end: end, p_note: note || '' });
   const delExtraHours = id => rpc('del_extra_hours', { p_id: id });
   const setHoliday = (day, name, on) => rpc('set_holiday', { p_day: day, p_name: name || '', p_on: on });
+  // 활동 기록: 관리자만 읽을 수 있음. 내려받기 · 백업처럼 앱에서만 일어나는 일은 앱이 알려 줌 (실패해도 무시)
+  const getActivity = (o = {}) => rpc('get_activity', { p_from: o.from || null, p_to: o.to || null,
+    p_actor: o.actor || null, p_target: o.target || null, p_limit: o.limit || 500 });
+  const logEvent = (action, detail = {}) => rpc('log_event', { p_action: action, p_detail: detail }).catch(() => {});
 
   // ───────── 사진 ─────────
   async function uploadPhoto(pid, blob) {
@@ -344,7 +348,7 @@ const Cloud = (() => {
   return {
     sb, fn, login, bootstrap, signOut, hasSession, refreshMe, pull, pushItem, flushOutbox, start, stop,
     insertItems, saveBatch, deleteItems, deleteBatch, saveSetting, uploadPhoto, downloadPhoto, removePhotos,
-    pendingCount, isNetErr, rpc, addExtraHours, delExtraHours, setHoliday,
+    pendingCount, isNetErr, rpc, addExtraHours, delExtraHours, setHoliday, getActivity, logEvent,
     get me() { return me; },
     get status() { return status; },
     get online() { return online; },

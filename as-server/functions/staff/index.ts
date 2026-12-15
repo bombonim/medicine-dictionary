@@ -42,6 +42,14 @@ async function passwordFor(userId: string, pin: string) {
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// 활동 기록 남기기 (실패해도 로그인 · 관리 작업은 그대로 진행)
+let reqIp: string | null = null;
+async function logAct(actor: string | null, actorId: string | null, action: string,
+  targetId: string | null = null, target: string | null = null, detail: Record<string, unknown> = {}) {
+  const { error } = await admin.from('activity_log').insert({ actor, actor_id: actorId, action, target_id: targetId, target, detail, ip: reqIp });
+  if (error) console.error('activity_log', error.message);
+}
+
 async function staffCount() {
   const { count, error } = await admin.from('staff').select('id', { count: 'exact', head: true });
   if (error) throw error;
@@ -67,10 +75,14 @@ async function login(iniRaw: unknown, pin: unknown) {
   const wrong = () => fail('wrong', '이니셜이나 비밀번호가 맞지 않아요.', 401);
   if (!validIni(ini) || !validPin(pin)) return wrong();
   const { data: s } = await admin.from('staff').select('*').eq('ini', ini).maybeSingle();
-  if (!s) return wrong();
-  if (!s.active) return fail('blocked', '사용이 막힌 계정이에요. 관리자에게 물어봐 주세요.', 403);
+  if (!s) { await logAct(ini, null, 'login_fail', null, null, { reason: 'unknown_ini' }); return wrong(); }
+  if (!s.active) {
+    await logAct(s.ini, s.id, 'login_fail', s.id, s.ini, { reason: 'blocked' });
+    return fail('blocked', '사용이 막힌 계정이에요. 관리자에게 물어봐 주세요.', 403);
+  }
   if (s.locked_until && new Date(s.locked_until) > new Date()) {
     const min = Math.ceil((new Date(s.locked_until).getTime() - Date.now()) / 60000);
+    await logAct(s.ini, s.id, 'login_fail', s.id, s.ini, { reason: 'locked' });
     return fail('locked', `비밀번호를 여러 번 틀려서 잠겼어요. ${min}분 뒤에 다시 해 주세요.`, 423);
   }
   const { data: u } = await admin.auth.admin.getUserById(s.id);
@@ -86,6 +98,7 @@ async function login(iniRaw: unknown, pin: unknown) {
       failed_count: lock ? 0 : n,
       locked_until: lock ? new Date(Date.now() + LOCK_MIN * 60000).toISOString() : s.locked_until,
     }).eq('id', s.id);
+    await logAct(s.ini, s.id, lock ? 'login_locked' : 'login_fail', s.id, s.ini, { reason: 'wrong_pin', count: lock ? MAX_FAIL : n });
     if (lock) return fail('locked', `비밀번호를 ${MAX_FAIL}번 틀려서 ${LOCK_MIN}분 동안 잠겼어요.`, 423);
     return fail('wrong', `이니셜이나 비밀번호가 맞지 않아요. (${MAX_FAIL - n}번 더 틀리면 잠겨요)`, 401);
   }
@@ -94,9 +107,11 @@ async function login(iniRaw: unknown, pin: unknown) {
   const { data: ok } = await admin.rpc('can_use', { p_uid: s.id });
   if (!ok) {
     await client.auth.signOut().catch(() => {});
+    await logAct(s.ini, s.id, 'login_fail', s.id, s.ini, { reason: 'closed' });
     return fail('closed', `지금은 앱을 쓸 수 없는 시간이에요. 사용 시간: ${await hoursText()}`, 403);
   }
   await admin.from('staff').update({ last_login_at: new Date().toISOString() }).eq('id', s.id);
+  await logAct(s.ini, s.id, 'login', s.id, s.ini);
   const { access_token, refresh_token, expires_at } = data.session;
   return json({ ok: true, session: { access_token, refresh_token, expires_at }, me: { id: s.id, ini: s.ini, role: s.role, perms: s.perms || [] } });
 }
@@ -120,6 +135,7 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return fail('method', 'POST only', 405);
   let body: Record<string, unknown> = {};
+  reqIp = (req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || '').split(',')[0].trim() || null;
   try { body = await req.json(); } catch { return fail('bad_json', '요청이 잘못됐어요.'); }
   try {
     switch (body.action) {
@@ -157,13 +173,17 @@ Deno.serve(async req => {
         const ini = normIni(body.ini);
         if (!validIni(ini)) return fail('bad_ini', '이니셜은 영문·숫자·한글 6자까지예요.');
         if (!validPin(body.pin)) return fail('bad_pin', '비밀번호는 숫자 4자리예요.');
-        return createStaff(ini, String(body.pin), body.role === 'admin' ? 'admin' : 'tech');
+        const role = body.role === 'admin' ? 'admin' : 'tech';
+        const r = await createStaff(ini, String(body.pin), role);
+        if (r.status === 200) await logAct(me.ini, me.id, 'staff_create', null, ini, { role });
+        return r;
       }
       case 'reset_pin': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
         if (!validPin(body.pin)) return fail('bad_pin', '비밀번호는 숫자 4자리예요.');
         await admin.auth.admin.updateUserById(target.id, { password: await passwordFor(target.id, String(body.pin)) });
         await admin.from('staff').update({ failed_count: 0, locked_until: null }).eq('id', target.id);
+        await logAct(me.ini, me.id, 'staff_pin_reset', target.id, target.ini);
         return json({ ok: true });
       }
       case 'set_active': {
@@ -174,6 +194,7 @@ Deno.serve(async req => {
         // 막으면 그 계정으로 로그인된 기기들도 바로 못 쓰게 함
         await admin.auth.admin.updateUserById(target.id, { ban_duration: active ? 'none' : '876000h' });
         await admin.from('staff').update({ active, failed_count: 0, locked_until: null }).eq('id', target.id);
+        await logAct(me.ini, me.id, active ? 'staff_unblock' : 'staff_block', target.id, target.ini);
         return json({ ok: true });
       }
       case 'set_role': {
@@ -181,6 +202,7 @@ Deno.serve(async req => {
         const role = body.role === 'admin' ? 'admin' : 'tech';
         if (role === 'tech' && target.role === 'admin' && (await adminCount()) <= 1) return fail('last_admin', '관리자가 한 명은 있어야 해요.');
         await admin.from('staff').update({ role }).eq('id', target.id);
+        await logAct(me.ini, me.id, 'staff_role', target.id, target.ini, { changes: { role: [target.role, role] } });
         return json({ ok: true });
       }
       case 'rename': {
@@ -192,17 +214,20 @@ Deno.serve(async req => {
         if (exists) return fail('ini_taken', `${ini}는 이미 있는 이니셜이에요.`);
         const { data: n, error } = await admin.rpc('rename_tech', { p_old: target.ini, p_new: ini, p_id: target.id, p_by: me.ini });
         if (error) throw error;
+        await logAct(me.ini, me.id, 'staff_rename', target.id, ini, { changes: { ini: [target.ini, ini] }, count: n });
         return json({ ok: true, changed: n });
       }
       case 'set_perms': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
         const perms = Array.isArray(body.perms) ? [...new Set((body.perms as unknown[]).map(String).filter(p => PERMS.includes(p)))] : [];
         await admin.from('staff').update({ perms }).eq('id', target.id);
+        await logAct(me.ini, me.id, 'staff_perms', target.id, target.ini, { changes: { perms: [target.perms || [], perms] } });
         return json({ ok: true, perms });
       }
       case 'unlock': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
         await admin.from('staff').update({ failed_count: 0, locked_until: null }).eq('id', target.id);
+        await logAct(me.ini, me.id, 'staff_unlock', target.id, target.ini);
         return json({ ok: true });
       }
     }
