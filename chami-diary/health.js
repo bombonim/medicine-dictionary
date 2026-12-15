@@ -14,8 +14,8 @@ const STATUS = {
 };
 const SYMPTOMS = ['구토', '설사', '기침', '재채기', '식욕부진', '무기력', '가려움', '눈곱', '절뚝임', '변비', '발열'];
 const UNITS = ['개', '캔', 'g', '조각', '스푼', '봉지', 'ml'];
-// 칼로리: 자동급식기 사료(리브클리어) 하루 4번 12g 기준 + 22시 습식 50kcal 고정
-const FEED = { name: '리브클리어', kcalPerG: 3.7, times: ['07:00', '11:00', '15:00', '19:00'], baseG: 12, wet: { time: '22:00', kcal: 50 } };
+// 칼로리: 자동급식기 사료(리브클리어) 하루 4번 12g 기준 + 22시 습식 30kcal 고정
+const FEED = { name: '리브클리어', kcalPerG: 3.7, times: ['07:00', '11:00', '15:00', '19:00'], baseG: 12, wet: { time: '22:00', kcal: 30 } };
 const FEED_BASE_KCAL = FEED.baseG * FEED.times.length * FEED.kcalPerG; // 48g = 177.6kcal
 // 간식 탭 기록 중 클로버케이크 닭·참치만 칼로리에 넣음
 const CANS = [
