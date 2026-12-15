@@ -1,4 +1,4 @@
--- AS 수리내역 서버 v3: 활동 기록 (누가 · 언제 · 무엇을 했는지)
+-- AS 수리내역 서버 v3: 활동 기록 (누가 · 언제 · 무엇을 했는지) · 2년 보관 후 자동 삭제
 -- 기록은 서버가 직접 남김. 앱(직원)은 이 표를 읽지도 쓰지도 못하고, 관리자만 get_activity로 읽음.
 -- schema.sql, schema_v2_perms_hours.sql 다음에 실행. 여러 번 실행해도 됨.
 
@@ -51,13 +51,25 @@ language sql stable set search_path = '' as $$
     nullif(current_setting('request.headers', true), '')::json->>'x-real-ip', ''), ',', 1), '')
 $$;
 
+-- 보관 기간: 2년. 지난 기록은 새 기록을 남길 때 가끔(약 50번에 1번) 한꺼번에 지움
+create or replace function public.purge_activity() returns int
+language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  delete from public.activity_log where at < now() - interval '2 years';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
 create or replace function public.log_act(p_actor text, p_actor_id uuid, p_action text,
   p_target_id text, p_target text, p_detail jsonb, p_ip text default null)
-returns void language sql security definer set search_path = '' as $$
+returns void language plpgsql security definer set search_path = '' as $$
+begin
   insert into public.activity_log (actor, actor_id, action, target_id, target, detail, ip)
   values (p_actor, p_actor_id, p_action, p_target_id, p_target, coalesce(p_detail, '{}'::jsonb),
-    coalesce(p_ip, public.req_ip()))
-$$;
+    coalesce(p_ip, public.req_ip()));
+  if random() < 0.02 then perform public.purge_activity(); end if;
+end $$;
 
 -- ───────── 제품: 넣기 (엑셀 200건이면 한 줄로) ─────────
 create or replace function public.trg_items_ins() returns trigger
@@ -224,10 +236,11 @@ begin
     order by a.at desc, a.id desc limit least(greatest(coalesce(p_limit, 300), 1), 1000);
 end $$;
 
-revoke execute on function public.log_act(text, uuid, text, text, text, jsonb, text), public.item_label(jsonb),
+revoke execute on function public.log_act(text, uuid, text, text, text, jsonb, text), public.purge_activity(), public.item_label(jsonb),
   public.jsonb_changes(jsonb, jsonb), public.trg_items_ins(), public.trg_items_upd(), public.trg_batches_upd(),
   public.trg_settings(), public.trg_holidays(), public.trg_extra(),
   public.log_event(text, jsonb), public.get_activity(timestamptz, timestamptz, text, text, int) from public, anon;
 revoke execute on function public.log_act(text, uuid, text, text, text, jsonb, text) from authenticated;
-grant execute on function public.log_act(text, uuid, text, text, text, jsonb, text) to service_role;
+revoke execute on function public.purge_activity() from authenticated;
+grant execute on function public.log_act(text, uuid, text, text, text, jsonb, text), public.purge_activity() to service_role;
 grant execute on function public.log_event(text, jsonb), public.get_activity(timestamptz, timestamptz, text, text, int) to authenticated;

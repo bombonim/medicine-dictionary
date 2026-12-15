@@ -1843,7 +1843,7 @@ async function renderActivity(date) {
       <div class="act-list card">
         ${rows.length ? rows.map(r => actRow(r, false)).join('') : '<div class="empty">이 날 기록이 없어요.</div>'}
       </div>
-      <p class="hint">기록은 서버가 자동으로 남기고, 관리자도 고치거나 지울 수 없어요. 고객 이름 · 연락처는 값 없이 <b>바뀜</b>만 남아요.</p>
+      <p class="hint">기록은 서버가 자동으로 남기고, 관리자도 고치거나 지울 수 없어요. 고객 이름 · 연락처는 값 없이 <b>바뀜</b>만 남아요. 기록은 <b>2년</b> 보관 후 자동으로 지워져요.</p>
     </div>`;
   $('#act-date').addEventListener('change', e => e.target.value && go('#/activity/' + e.target.value));
   $('#act-who').addEventListener('change', e => { state.actWho = e.target.value; renderActivity(date); });
