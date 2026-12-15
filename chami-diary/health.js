@@ -14,12 +14,12 @@ const STATUS = {
 };
 const SYMPTOMS = ['구토', '설사', '기침', '재채기', '식욕부진', '무기력', '가려움', '눈곱', '절뚝임', '변비', '발열'];
 const UNITS = ['개', '캔', 'g', '조각', '스푼', '봉지', 'ml'];
-// 칼로리: 자동급식기 사료(리브클리어) 예약표 기준 + 22시 습식 30kcal 고정
-const FEED = { name: '리브클리어', kcalPerG: 3.7, wet: { time: '22:00', kcal: 30 } };
+// 칼로리: 자동급식기 사료(리브클리어) 예약표 기준 + 22시 습식 고정 (예약표마다)
+const FEED = { name: '리브클리어', kcalPerG: 3.7, wetTime: '22:00' };
 // 자동급식기 예약표: 날짜별로 그날 적용된 예약을 씀 (바꾼 날 전 기록은 예전 예약 그대로)
 const FEED_PLANS = [
-  { from: '', times: ['07:00', '11:00', '15:00', '19:00'], grams: [12, 12, 12, 12] },          // 48g
-  { from: '2026-12-16', times: ['07:00', '10:00', '13:00', '16:00', '19:00'], grams: [12, 12, 6, 12, 12] }, // 54g
+  { from: '', times: ['07:00', '11:00', '15:00', '19:00'], grams: [12, 12, 12, 12], wet: 50 },          // 48g + 습식 50kcal
+  { from: '2026-12-16', times: ['07:00', '10:00', '13:00', '16:00', '19:00'], grams: [12, 12, 6, 12, 12], wet: 30 }, // 54g + 습식 30kcal
 ];
 const feedPlan = ds => FEED_PLANS.filter(p => p.from <= ds).pop();
 const planGrams = plan => plan.grams.reduce((a, b) => a + b, 0);
@@ -296,10 +296,10 @@ function calorieOf(ds) {
   const feed = g * FEED.kcalPerG;
   const cans = CANS.map(c => { const count = canRecs(ds, c).reduce((n, r) => n + (r.amount || 0), 0); return { ...c, count, total: count * c.kcal }; });
   const snack = cans.reduce((n, c) => n + c.total, 0);
-  const total = feed + FEED.wet.kcal + snack;
   const plan = feedPlan(ds);
+  const total = feed + plan.wet + snack;
   const base = planGrams(plan) * FEED.kcalPerG;
-  const target = base + FEED.wet.kcal;
+  const target = base + plan.wet;
   return { grams, g, feed, cans, snack, total, target, remain: target - total };
 }
 let feedSaveTimer = null;
@@ -379,7 +379,7 @@ function renderCalorie() {
   const feedDiff = k.feed - planGrams(plan) * FEED.kcalPerG;
   out.push(h('h3', { class: 'h-date' }, `사료 · ${FEED.name}`, h('small', { class: 'muted' }, `1g = ${FEED.kcalPerG}kcal`)),
     h('div', { class: 'card list kcal-card' }, ...feedRows,
-      h('div', { class: 'kcal-row wet' }, h('span', { class: 'kcal-time' }, FEED.wet.time), h('span', { class: 'kcal-name' }, '습식'), h('span', { class: 'kcal-fixed' }, '고정'), h('span', { class: 'kcal-val' }, `${FEED.wet.kcal}kcal`)),
+      h('div', { class: 'kcal-row wet' }, h('span', { class: 'kcal-time' }, FEED.wetTime), h('span', { class: 'kcal-name' }, '습식'), h('span', { class: 'kcal-fixed' }, '고정'), h('span', { class: 'kcal-val' }, `${plan.wet}kcal`)),
       h('div', { class: 'kcal-row sum' }, h('span', { class: 'kcal-name' }, `사료 합계 ${k.g}g`, h('small', {}, ` / 기준 ${planGrams(plan)}g`)),
         h('span', { class: 'kcal-val' + (feedDiff ? (feedDiff < 0 ? ' minus' : ' plus') : '') }, feedDiff ? `${feedDiff > 0 ? '+' : '−'}${kc(Math.abs(feedDiff))}kcal` : '기준대로'))));
 
