@@ -341,6 +341,18 @@ function clinicNotes(){
 60종                            170,000원
 120종 (강아지) / 119종 (고양이)  260,000원
 120종 + 지연형 57종              380,000원`),
+    N('혈액검사 안내', ['혈검','혈액검사','피검사','갑상선','쿠싱','에디슨','호르몬','신장','간','당뇨','혈당','금식'], false,
+`■ 갑상선 / 쿠싱 / 에디슨 (호르몬 검사)
+ → 약 먹고 4~5시간 후 검사
+
+■ 신장 / 간 기능검사
+ → 금식하면 좋지만 꼭 해야 하는 건 아님
+ → 예약할 때는 금식으로 안내
+
+■ 당뇨 / 혈당 체크
+ → 8시간 금식
+
+* 약 먹고 피검사해도 호르몬 검사가 아니면 결과가 크게 달라지지 않음`),
     N('건강검진 + 스케일링', ['건강검진','스케일링','노령'], false,
 `■ 나이에 맞는 건강검진 + 스케일링 같이 가능
 
@@ -356,7 +368,7 @@ function clinicNotes(){
 }
 function defaults(){
   return {
-    version:13,
+    version:14,
     services:[
       checkupService(),
       scalingService(),
@@ -461,6 +473,11 @@ function normalize(d){
   if(d.version < 13){
     clinicNotes().filter(n=>n.title==='알러지검사 비용' && !d.notes.some(x=>x.title===n.title)).forEach(n=>d.notes.push(n));
     d.version = 13;
+  }
+  // v13 → v14: 혈액검사 안내문 추가
+  if(d.version < 14){
+    clinicNotes().filter(n=>n.title==='혈액검사 안내' && !d.notes.some(x=>x.title===n.title)).forEach(n=>d.notes.push(n));
+    d.version = 14;
   }
   return d;
 }
