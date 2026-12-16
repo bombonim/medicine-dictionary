@@ -25,25 +25,35 @@ function saveNotifySettings(s) {
   syncNotify();
 }
 
+function vaxRemindersFor(r, time, now) {
+  const out = [];
+  for (const before of VAX_BEFORE) {
+    const d = parseDate(r.date);
+    d.setDate(d.getDate() - before);
+    const [hh, mm] = time.split(':').map(Number);
+    d.setHours(hh, mm, 0, 0);
+    if (d <= now) continue;
+    const when = before === 0 ? '오늘' : before === 1 ? '내일' : '1주일 뒤';
+    out.push({
+      at: `${toDateStr(d)}T${time}`,
+      title: `${when} ${vaxName(r.vtype)} 접종일이에요`,
+      body: `${fmtDate(r.date)} 예정이에요`,
+      open: 'vaccine',
+    });
+  }
+  return out;
+}
 function vaxReminders(time) {
   const out = [];
   const now = new Date();
   for (const r of state.health) {
-    if (r.kind !== 'vaccine' || r.status !== 'scheduled' || !r.date || !VACCINES[r.vtype]) continue;
-    for (const before of VAX_BEFORE) {
-      const d = parseDate(r.date);
-      d.setDate(d.getDate() - before);
-      const [hh, mm] = time.split(':').map(Number);
-      d.setHours(hh, mm, 0, 0);
-      if (d <= now) continue;
-      const when = before === 0 ? '오늘' : before === 1 ? '내일' : '1주일 뒤';
-      out.push({
-        at: `${toDateStr(d)}T${time}`,
-        title: `${when} ${vaxName(r.vtype)} 접종일이에요`,
-        body: `${fmtDate(r.date)} 예정이에요`,
-        open: 'vaccine',
-      });
-    }
+    if (r.kind !== 'vaccine' || r.status !== 'scheduled' || !r.date || !VACCINES[r.vtype] || vaxCovered(r)) continue;
+    out.push(...vaxRemindersFor(r, time, now));
+  }
+  // 예정 기록이 없는 접종은 마지막 접종일 + 주기로 알림
+  for (const t of VAX_ORDER) {
+    const n = vaxInfo(t).next;
+    if (n && n.auto) out.push(...vaxRemindersFor(n, time, now));
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 60);
 }

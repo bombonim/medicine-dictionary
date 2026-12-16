@@ -53,11 +53,30 @@ function addMonths(ds, n) {
   t.setDate(Math.min(day, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
   return toDateStr(t);
 }
+// 예정 기록인데 그 뒤로(또는 조금 앞당겨) 접종 완료 기록이 있으면 이미 맞은 것으로 봄
+// 앞당김 허용: 주기의 절반 (심장사상충 15일, 1년 주기는 약 6개월)
+function vaxCovered(r) {
+  if (r.status !== 'scheduled' || !VACCINES[r.vtype]) return false;
+  const d = parseDate(r.date);
+  d.setDate(d.getDate() - VACCINES[r.vtype].addMonths * 15);
+  const from = toDateStr(d);
+  return H('vaccine').some(x => x.vtype === r.vtype && x.status === 'done' && x.date >= from);
+}
+// 'done' 완료 · 'covered' 예정이었지만 맞음 · 'late' 지남 · 'sched' 예정
+function vaxState(r) {
+  if (r.status === 'done') return 'done';
+  if (vaxCovered(r)) return 'covered';
+  return r.date < todayStr() ? 'late' : 'sched';
+}
+const VAX_TAG = { done: ['done', '완료'], covered: ['done', '맞음'], late: ['late', '지남'], sched: ['sched', '예정'] };
 function vaxInfo(type) {
   const recs = H('vaccine').filter(r => r.vtype === type);
   const done = recs.filter(r => r.status === 'done').sort(byDateDesc);
-  const sched = recs.filter(r => r.status === 'scheduled').sort((a, b) => a.date.localeCompare(b.date));
-  return { recs, last: done[0] || null, next: sched[0] || null, sched };
+  const sched = recs.filter(r => r.status === 'scheduled' && !vaxCovered(r)).sort((a, b) => a.date.localeCompare(b.date));
+  const last = done[0] || null;
+  // 등록된 예정이 없으면 마지막 접종일 + 주기를 다음 예정일로 봄
+  const next = sched[0] || (last ? { kind: 'vaccine', vtype: type, status: 'scheduled', date: addMonths(last.date, VACCINES[type].addMonths), auto: true } : null);
+  return { recs, last, next, sched };
 }
 const vaxName = t => VACCINES[t].name + (VACCINES[t].sub ? `(${VACCINES[t].sub})` : '');
 
@@ -470,14 +489,14 @@ function renderVaxDetail(type) {
     next ? h('button', { class: 'text-btn link', onclick: () => goCalendar(next.date) }, '캘린더에서 예정일 보기 →') : null,
     h('h3', { class: 'h-date' }, '접종 기록'),
     sorted.length ? h('div', { class: 'card list' }, sorted.map(r => {
-      const late = r.status === 'scheduled' && r.date < todayStr();
+      const [cls, label] = VAX_TAG[vaxState(r)];
       return h('button', { class: 'h-item', onclick: () => vaxMenu(r) },
         h('span', { class: 'h-main' }, h('b', {}, fmtDate(r.date)), r.memo ? h('small', {}, r.memo) : null),
-        h('span', { class: 'h-side' }, h('span', { class: 'tag-st ' + (r.status === 'done' ? 'done' : late ? 'late' : 'sched') }, r.status === 'done' ? '완료' : late ? '지남' : '예정')));
+        h('span', { class: 'h-side' }, h('span', { class: 'tag-st ' + cls }, label)));
     })) : emptyNote('아직 기록이 없어요')].filter(Boolean));
 }
 function vaxMenu(r) {
-  const extra = r.status === 'scheduled' ? [{ label: '접종 완료로 표시', run: () => openHealthForm('vaccine', r, { status: 'done', date: r.date > todayStr() ? todayStr() : r.date }) }] : [];
+  const extra = r.status === 'scheduled' && !vaxCovered(r) ? [{ label: '접종 완료로 표시', run: () => openHealthForm('vaccine', r, { status: 'done', date: r.date > todayStr() ? todayStr() : r.date }) }] : [];
   recMenu(r, `${vaxName(r.vtype)} · ${fmtDate(r.date, { short: true })}`, extra);
 }
 function goCalendar(ds) {
@@ -497,19 +516,19 @@ function healthCalMarks(ds) {
   const vs = H('vaccine').filter(r => r.date === ds);
   if (!vs.length) return null;
   const types = [...new Set(vs.map(r => r.vtype))];
-  return h('span', { class: 'cal-vax' }, types.map(t => h('i', { class: 'v-' + t + (vs.some(r => r.vtype === t && r.status === 'done') ? ' done' : '') })));
+  return h('span', { class: 'cal-vax' }, types.map(t => h('i', { class: 'v-' + t + (vs.some(r => r.vtype === t && ['done', 'covered'].includes(vaxState(r))) ? ' done' : '') })));
 }
 function healthCalLabel(ds) {
   const vs = H('vaccine').filter(r => r.date === ds);
-  return vs.length ? ', ' + vs.map(r => `${VACCINES[r.vtype].name} ${r.status === 'done' ? '접종' : '예정'}`).join(', ') : '';
+  return vs.length ? ', ' + vs.map(r => `${VACCINES[r.vtype].name} ${r.status === 'done' ? '접종' : vaxCovered(r) ? '예정(맞음)' : '예정'}`).join(', ') : '';
 }
 function healthDayBlock(ds) {
   const items = [];
   for (const r of H('vaccine').filter(r => r.date === ds)) {
-    const late = r.status === 'scheduled' && r.date < todayStr();
+    const st = vaxState(r);
     items.push(h('button', { class: 'h-item', onclick: () => openVaxDetail(r.vtype) },
       h('span', { class: 'h-main row' }, h('span', { class: 'vax-icon sm v-' + r.vtype, html: SYRINGE }), h('b', {}, vaxName(r.vtype))),
-      h('span', { class: 'h-side' }, h('span', { class: 'tag-st ' + (r.status === 'done' ? 'done' : late ? 'late' : 'sched') }, r.status === 'done' ? '접종 완료' : late ? '예정일 지남' : `접종 예정 · ${dday(ds).label}`))));
+      h('span', { class: 'h-side' }, h('span', { class: 'tag-st ' + VAX_TAG[st][0] }, { done: '접종 완료', covered: '예정 · 접종함', late: '예정일 지남', sched: `접종 예정 · ${dday(ds).label}` }[st]))));
   }
   const goSeg = seg => () => { hs.seg = seg; setView('health', { keepScroll: false }); };
   for (const r of H('weight').filter(r => r.date === ds)) items.push(h('button', { class: 'h-item', onclick: goSeg('weight') }, h('span', { class: 'h-main' }, h('b', {}, '몸무게')), h('span', { class: 'h-side' }, h('b', {}, `${fmtNum(r.kg)} kg`))));
