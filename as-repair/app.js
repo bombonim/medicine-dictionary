@@ -455,7 +455,7 @@ function setBack(target, label = '목록') {
   $('#back-label').textContent = label;
   $('.topbar').classList.toggle('has-back', !!target);
 }
-function setTitle(t) { $('#title').textContent = t; document.title = t + ' · AS 수리내역'; }
+function setTitle(t) { $('#title').textContent = t; document.title = t + ' · HTNS AS'; }
 
 // ───────────────────────── 목록 ─────────────────────────
 function itemCard(it, act = 'open') {

@@ -1,6 +1,6 @@
 {
-  "name": "AS 수리내역",
-  "short_name": "AS 수리",
+  "name": "HTNS AS",
+  "short_name": "HTNS AS",
   "description": "가전 AS 수리내역을 휴대폰·태블릿으로 기록해요",
   "lang": "ko",
   "start_url": "./",
