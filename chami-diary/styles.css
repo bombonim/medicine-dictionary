@@ -335,6 +335,9 @@ main { padding: 0 16px; }
 .potty-line { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 2px 0; }
 .potty-line > b { flex: none; font-size: 14px; }
 .potty-line .status { padding: 2px 9px; font-size: 12px; }
+.potty-line .cnt { font-size: 14px; font-weight: 700; }
+.potty-cnt { margin: 2px 0 8px; }
+.h-date .day-sum { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .potty-line span.txt { color: var(--ink-2); font-size: 14px; word-break: keep-all; overflow-wrap: anywhere; }
 .h-time { color: var(--ink-3); font-size: 12px; font-weight: 700; }
 .add-row { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 13px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); font-weight: 800; margin-bottom: 6px; }
