@@ -80,8 +80,9 @@ const PERMS = [
   ['backup', '백업 만들기 · 불러오기', ''],
   ['hours', '사용 시간 · 휴일 관리', '시간 더 열어주기 · 휴일 넣기'],
   ['anytime', '시간 제한 없이 사용', '주말 · 밤에도 앱을 씀'],
+  ['pay', '유상 입금 확인', '출고 탭에서 입금 확인 버튼을 누름'],
 ];
-const PERM_SHORT = { import: '입고 엑셀', export: '내보내기', delete: '지우기', models: '모델 관리', team: '실적 비교', backup: '백업', hours: '사용 시간', anytime: '시간 제한 없음' };
+const PERM_SHORT = { import: '입고 엑셀', export: '내보내기', delete: '지우기', models: '모델 관리', team: '실적 비교', backup: '백업', hours: '사용 시간', anytime: '시간 제한 없음', pay: '입금 확인' };
 const can = p => Cloud.me?.role === 'admin' || (Cloud.me?.perms || []).includes(p);
 
 // ───────── 사용 시간 (한국 시간 기준) ─────────
@@ -157,6 +158,7 @@ const state = {
   teamPeriod: 'month', // 기사별 비교: today | week | month | all
   batch: 'all',
   shipChip: 'today', // 출고 탭: today | pay | done
+  inDate: 'all',     // 입고 탭: 고른 입고일 (all = 모든 날짜)
   shipAll: false,
   filters: { in: 'all', todo: 'all' },
   pendingImport: null,
@@ -241,6 +243,11 @@ const shipWaiting = () => state.items.filter(it => afterHappy(it) && !needsPay(i
 const payWaiting = () => state.items.filter(it => afterHappy(it) && needsPay(it));
 const PAY_LATE = 5;   // 입금 대기 며칠째부터 빨갛게
 const daysAgo = iso => { if (!iso) return 0; const a = new Date(iso); a.setHours(0, 0, 0, 0); const b = new Date(); b.setHours(0, 0, 0, 0); return Math.max(0, Math.round((b - a) / 864e5)); };
+// 입고일 = 엑셀 올릴 때 고른 날짜 (묶음의 date). 예전 기록은 올린 시각의 한국 날짜
+const inDateOf = it => { const b = batchOf(it.batchId); return b ? (b.date || (b.importedAt ? kst(Date.parse(b.importedAt)).date : '')) : ''; };
+const IN_STALE = 7;   // 입고에 며칠째 남아 있으면 경고
+const daysSinceDate = d => d ? daysAgo(d + 'T00:00:00') : 0;
+const dayName = d => { const n = daysSinceDate(d); return !d ? '날짜 모름' : n === 0 ? `오늘 · ${shortDate(d)}` : n === 1 ? `어제 · ${shortDate(d)}` : shortDate(d); };
 const payWaitText = it => { const d = daysAgo(it.happyCallAt); return d ? `입금 대기 ${d}일째` : '입금 대기 · 오늘'; };
 const stageLabel = it => (it.shipped ? '출고 완료' : STAGES[stage(it)].label);
 
@@ -541,7 +548,7 @@ function renderList(kind) {
       ${kind === 'done' ? (doneDates.length ? `
         <select id="date-sel" class="select" aria-label="수리한 날짜">
           ${doneDates.map(d => `<option value="${d.date}" ${state.doneDate === d.date ? 'selected' : ''}>${d.date ? korDate(d.date) : '날짜 없음'} (${d.n}건)</option>`).join('')}
-        </select>` : '') : batches.length > 1 ? `
+        </select>` : '') : kind === 'in' ? inDateSelect() : batches.length > 1 ? `
         <select id="batch-sel" class="select" aria-label="입고 묶음">
           <option value="all">모든 입고 (${batches.length}개 묶음)</option>
           ${batches.map(b => `<option value="${b.id}" ${state.batch === b.id ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
@@ -557,7 +564,25 @@ function renderList(kind) {
   if (bs) bs.addEventListener('change', () => { state.batch = bs.value; renderCards(kind); });
   const ds = $('#date-sel');
   if (ds) ds.addEventListener('change', () => { state.doneDate = ds.value; renderCards(kind); });
+  const ids = $('#in-date-sel');
+  if (ids) ids.addEventListener('change', () => { state.inDate = ids.value; renderCards(kind); });
   renderCards(kind);
+}
+
+function inDateList() {
+  const m = new Map();
+  state.items.forEach(it => { if (tabOf(it) === 'in') { const d = inDateOf(it); m.set(d, (m.get(d) || 0) + 1); } });
+  return [...m].map(([date, n]) => ({ date, n })).sort((a, b) => (b.date || '0').localeCompare(a.date || '0'));
+}
+function inDateSelect() {
+  const ds = inDateList();
+  if (state.inDate !== 'all' && !ds.some(d => d.date === state.inDate)) state.inDate = 'all';
+  if (ds.length < 2 && state.inDate === 'all') return '';
+  const total = ds.reduce((a, d) => a + d.n, 0);
+  return `<select id="in-date-sel" class="select" aria-label="입고일">
+      <option value="all">모든 날짜 (${total}건)</option>
+      ${ds.map(d => `<option value="${d.date}" ${state.inDate === d.date ? 'selected' : ''}>${dayName(d.date)} 입고 (${d.n}건)</option>`).join('')}
+    </select>`;
 }
 
 function doneDateList() {
@@ -568,7 +593,9 @@ function doneDateList() {
 
 function renderCards(kind) {
   const base = state.items.filter(it => (kind === 'done' ? it.status === 'done' && (it.repairDate || '') === state.doneDate : tabOf(it) === kind))
-    .filter(it => kind === 'done' || state.batch === 'all' || it.batchId === state.batch)
+    .filter(it => kind === 'done' || kind === 'in' || state.batch === 'all' || it.batchId === state.batch)
+    // 입고: 날짜를 골랐으면 그날 것만. 검색할 때는 모든 날짜에서 찾음
+    .filter(it => kind !== 'in' || state.inDate === 'all' || state.query.trim() || inDateOf(it) === state.inDate)
     .filter(it => matches(it, state.query.trim()));
   let f = 'all';
   if (kind !== 'done') {
@@ -589,8 +616,26 @@ function renderCards(kind) {
     el.innerHTML = `<div class="empty">${state.query ? `“${esc(state.query)}”에 맞는 제품이 없어요.` : kind === 'done' ? '아직 수리를 끝낸 제품이 없어요.' : kind === 'in' ? '정보를 넣을 입고 제품이 없어요. 👍' : '수리 대기 제품이 없어요. 👍'}</div>`;
     return;
   }
+  if (kind === 'in') { el.innerHTML = inGroupsHTML(list); return; }
   el.innerHTML = (kind === 'done' ? `<h3 class="group-title">${state.doneDate ? korDate(state.doneDate) : '날짜 없음'} 수리 완료 <b>${list.length}</b>건</h3>` : '')
     + list.map(it => itemCard(it)).join('');
+}
+
+// 입고 목록: 긴급 묶음을 맨 위에, 나머지는 입고일별 (최신 날짜가 위)
+function inGroupsHTML(list) {
+  const urgent = list.filter(it => it.urgent);
+  const rest = list.filter(it => !it.urgent);
+  let html = '';
+  if (urgent.length) html += `<h3 class="group-title urgent-title">🚨 긴급 <b>${urgent.length}</b>건</h3>` + urgent.map(it => itemCard(it)).join('');
+  const days = new Map();
+  rest.forEach(it => { const d = inDateOf(it); if (!days.has(d)) days.set(d, []); days.get(d).push(it); });
+  [...days].sort((a, b) => (b[0] || '0').localeCompare(a[0] || '0')).forEach(([d, xs]) => {
+    const n = daysSinceDate(d);
+    const stale = d && n >= IN_STALE;
+    html += `<h3 class="group-title${stale ? ' stale' : ''}">${dayName(d)} 입고 <b>${xs.length}</b>건${stale ? ` <span class="stale-note">⚠ ${n}일째 입고에 남아 있어요</span>` : ''}</h3>`
+      + xs.map(it => itemCard(it)).join('');
+  });
+  return html;
 }
 
 // ───────────────────────── 수리 기록 작성 ─────────────────────────
@@ -1181,7 +1226,7 @@ function renderImport() {
   const fresh = rows.filter(r => !existing.has(dupKey(r)));
   const dup = rows.length - fresh.length;
   pi.fresh = fresh;
-  const defLabel = `${shortDate(today())} 입고`;
+  const defLabel = `${shortDate(pi.date || today())} 입고`;
   const sel = (field, label) => `
     <div class="map-row">
       <span>${label}</span>
@@ -1212,11 +1257,21 @@ function renderImport() {
       <div class="cards">${fresh.slice(0, 3).map((r, i) => itemCard(blankItem({ ...r, seq: i + 1 }))).join('') || '<div class="empty">추가할 제품이 없어요.</div>'}</div>
 
       <section class="card">
-        <label class="label" for="batch-label">이 묶음 이름</label>
+        <label class="label" for="batch-date">입고일 <span class="opt">제품이 실제로 들어온 날</span></label>
+        <input class="input" id="batch-date" type="date" value="${pi.date || today()}" max="${today()}">
+        <label class="label" for="batch-label" style="margin-top:.8rem">이 묶음 이름</label>
         <input class="input" id="batch-label" value="${esc(pi.label || defLabel)}">
       </section>
       <button class="btn btn-primary btn-xl btn-block" data-act="do-import" ${fresh.length ? '' : 'disabled'}>${fresh.length}건 추가하기</button>
     </div>`;
+  const bd = $('#batch-date'), bl = $('#batch-label');
+  bl.addEventListener('input', () => { pi.label = bl.value; });
+  bd.addEventListener('change', () => {
+    const was = `${shortDate(pi.date || today())} 입고`;
+    pi.date = bd.value && bd.value <= today() ? bd.value : today();
+    bd.value = pi.date;
+    if (!pi.label || pi.label === was) { pi.label = ''; bl.value = `${shortDate(pi.date)} 입고`; }
+  });
   $$('[data-map]').forEach(s => s.addEventListener('change', () => {
     pi.label = $('#batch-label').value;
     map[s.dataset.map] = +s.value;
@@ -1239,7 +1294,8 @@ async function doImport() {
   const btn = $('[data-act=do-import]');
   if (btn) { btn.disabled = true; btn.textContent = '서버에 올리는 중…'; }
   const now = new Date().toISOString();
-  const b = { id: uid(), label: $('#batch-label').value.trim() || `${shortDate(today())} 입고`, fileName: pi.fileName, importedAt: now, date: today() };
+  const inDay = pi.date && pi.date <= today() ? pi.date : today();
+  const b = { id: uid(), label: $('#batch-label').value.trim() || `${shortDate(inDay)} 입고`, fileName: pi.fileName, importedAt: now, date: inDay };
   let items = pi.fresh.map((r, i) => blankItem({ ...r, batchId: b.id, seq: i + 1 }));
   try {
     await Cloud.saveBatch(b);
@@ -1260,7 +1316,8 @@ async function doImport() {
   const have = new Set(state.items.map(x => x.id));
   state.items.push(...items.filter(x => !have.has(x.id)));
   state.pendingImport = null;
-  state.batch = b.id;
+  state.batch = 'all';
+  state.inDate = b.date;
   state.filters = { in: 'all', todo: 'all' };
   state.query = '';
   updateCounts();
@@ -1322,7 +1379,7 @@ async function addSample() {
   await DB.items.putMany(items);
   state.batches.push(b);
   state.items.push(...items);
-  state.batch = 'all'; state.filters = { in: 'all', todo: 'all' }; state.query = '';
+  state.batch = 'all'; state.inDate = 'all'; state.filters = { in: 'all', todo: 'all' }; state.query = '';
   updateCounts();
   toast('연습용 예시 8건을 넣었어요 (입고 3 · 수리 대기 2 · 수리 완료 3)');
   route();
@@ -1540,7 +1597,7 @@ function renderShipCards() {
     html = `<p class="ship-hint">무상은 해피콜이 끝나면, 유상은 입금이 확인되면 여기로 와요.<br>송장을 받으면 위 검색칸에 이름이나 연락처 4자리를 넣어 찾으세요.</p>`;
     html += ready.length ? cards(ready) : `<div class="empty">오늘 출고할 제품이 없어요.</div>`;
   } else if (chip === 'pay') {
-    html = `<p class="ship-hint">유상 수리만 여기 있어요. 제품을 눌러 <b>입금 확인</b>을 하면 오늘 출고로 넘어가요.${lateN ? `<br><b class="danger-text">${PAY_LATE}일 넘게 기다린 제품이 ${lateN}건 있어요.</b>` : ''}</p>`;
+    html = `<p class="ship-hint">유상 수리만 여기 있어요. ${can('pay') ? '제품을 눌러 <b>입금 확인</b>을 하면 오늘 출고로 넘어가요.' : '입금 확인은 권한을 받은 사람이 하고, 확인되면 오늘 출고로 넘어가요.'}${lateN ? `<br><b class="danger-text">${PAY_LATE}일 넘게 기다린 제품이 ${lateN}건 있어요.</b>` : ''}</p>`;
     html += pay.length ? cards(pay) : `<div class="empty">입금을 기다리는 제품이 없어요.</div>`;
   } else {
     const list = state.shipAll ? shipped.slice(0, 200) : doneToday;
@@ -1568,7 +1625,7 @@ function renderShip(id) {
     <div class="page">
       ${it.urgent && !it.shipped ? `<div class="banner bad">🚨 <b>긴급</b> 건이에요. 먼저 출고해 주세요.</div>` : ''}
       ${it.shipped ? `<div class="banner good">📦 <b>${korDate(it.shipDate)}</b>에 출고했어요.</div>` : ''}
-      ${!it.shipped && needsPay(it) ? `<div class="banner ${daysAgo(it.happyCallAt) >= PAY_LATE ? 'bad' : 'warn'}">💳 <b>유상 수리 · ${payWaitText(it)}</b><br><small>입금이 확인되면 아래 <b>입금 확인</b>을 눌러 주세요.</small></div>` : ''}
+      ${!it.shipped && needsPay(it) ? `<div class="banner ${daysAgo(it.happyCallAt) >= PAY_LATE ? 'bad' : 'warn'}">💳 <b>유상 수리 · ${payWaitText(it)}</b><br><small>${can('pay') ? '입금이 확인되면 아래 <b>입금 확인</b>을 눌러 주세요.' : '입금 확인은 권한을 받은 사람이 해요. 확인되면 오늘 출고로 넘어가요.'}</small></div>` : ''}
       <section class="card cust-card">
         <div class="cust-head">
           <div>
@@ -1592,10 +1649,10 @@ function renderShip(id) {
       </section>
       <a class="btn btn-ghost btn-lg btn-block" href="#/report/${it.id}">📄 수리 내역서 보기</a>
       ${it.shipped ? `<button class="btn btn-ghost btn-block danger-text" data-act="unship" data-id="${it.id}">출고 취소하기</button>` : ''}
-      ${!it.shipped && it.paid && it.costType === 'paid' ? `<button class="btn btn-ghost btn-block danger-text" data-act="pay-undo" data-id="${it.id}">입금 확인 취소하기</button>` : ''}
+      ${!it.shipped && it.paid && it.costType === 'paid' && can('pay') ? `<button class="btn btn-ghost btn-block danger-text" data-act="pay-undo" data-id="${it.id}">입금 확인 취소하기</button>` : ''}
     </div>
     ${it.shipped ? '' : it.happyCall && needsPay(it)
-      ? `<div class="bottom-bar"><button class="btn btn-happy btn-xl btn-block" data-act="pay" data-id="${it.id}">💳 입금 확인<small>확인하면 오늘 출고로 넘어가요</small></button></div>`
+      ? (can('pay') ? `<div class="bottom-bar"><button class="btn btn-happy btn-xl btn-block" data-act="pay" data-id="${it.id}">💳 입금 확인<small>확인하면 오늘 출고로 넘어가요</small></button></div>` : '')
       : `<div class="bottom-bar"><button class="btn btn-primary btn-xl btn-block" data-act="ship" data-id="${it.id}" ${it.happyCall ? '' : 'disabled'}>📦 출고 완료${it.happyCall ? '' : '<small>해피콜 완료 후에 할 수 있어요</small>'}</button></div>`}`;
   if (!it.shipped) {
     document.body.classList.add('with-bottom-bar');
@@ -2325,7 +2382,7 @@ const actions = {
     const r = $('.chart-readout', el.closest('.colchart').parentElement) || $('.chart-readout', box);
     if (r) r.textContent = el.dataset.tip;
   },
-  'go-todo': () => { state.filters = { in: 'all', todo: 'all' }; state.batch = 'all'; state.query = ''; go('#/todo'); },
+  'go-todo': () => { state.filters = { in: 'all', todo: 'all' }; state.batch = 'all'; state.inDate = 'all'; state.query = ''; go('#/todo'); },
   'open-ship': el => go('#/shipitem/' + el.dataset.id),
   'cost-pick': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
@@ -2363,6 +2420,7 @@ const actions = {
   pay: async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
     if (!it || !afterHappy(it) || !needsPay(it)) return;
+    if (!can('pay')) return toast('입금 확인 권한이 없어요. 관리자에게 부탁해 주세요.', 'bad');
     if (!await ask('입금을 확인했나요?', { ok: '네, 입금 확인', sub: `<b>${esc(it.name)}</b> · ${esc(it.model)} · 수리비 <b>유상</b><br>확인하면 바로 <b>오늘 출고</b>로 넘어가요.` })) return;
     Object.assign(it, { paid: true, paidAt: new Date().toISOString(), paidBy: Settings.data.tech });
     await saveItem(it);
@@ -2371,7 +2429,7 @@ const actions = {
   },
   'pay-undo': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (!it || it.shipped || !it.paid || !await ask('입금 확인을 취소할까요?', { ok: '취소하기', danger: true, sub: '다시 <b>입금 대기</b>로 돌아가요.' })) return;
+    if (!it || it.shipped || !it.paid || !can('pay') || !await ask('입금 확인을 취소할까요?', { ok: '취소하기', danger: true, sub: '다시 <b>입금 대기</b>로 돌아가요.' })) return;
     Object.assign(it, { paid: false, paidAt: '', paidBy: '' });
     await saveItem(it);
     toast('입금 확인을 취소했어요');

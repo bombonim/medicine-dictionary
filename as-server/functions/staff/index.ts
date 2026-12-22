@@ -22,7 +22,7 @@ const json = (body: unknown, status = 200) =>
 const fail = (code: string, message: string, status = 400) => json({ error: code, message }, status);
 
 // 관리자가 기사에게 따로 줄 수 있는 권한
-const PERMS = ['import', 'export', 'delete', 'models', 'team', 'backup', 'hours', 'anytime'];
+const PERMS = ['import', 'export', 'delete', 'models', 'team', 'backup', 'hours', 'anytime', 'pay'];
 const DAY_KO = ['', '월', '화', '수', '목', '금', '토', '일'];
 
 async function hoursText() {

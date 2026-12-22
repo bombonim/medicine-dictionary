@@ -603,3 +603,7 @@ body.closed { overflow: hidden; }
 .ship-tabs button.late:not(.on) { border-color: var(--bad); color: var(--bad); }
 .list-tools .ship-tabs { grid-column: 1 / -1; }
 .ship-hint { grid-column: 1 / -1; margin: .2rem 0 0; font-size: .95rem; color: var(--ink-2); line-height: 1.5; }
+/* 입고 탭: 날짜별 묶음 제목 */
+.group-title.stale { color: var(--warn); }
+.group-title .stale-note { display: block; font-size: .9rem; font-weight: 700; color: var(--warn); margin-top: .15rem; }
+.group-title.urgent-title { color: var(--bad); }
