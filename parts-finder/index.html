@@ -2,143 +2,157 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>부품 위치 찾기</title>
-<meta name="claude:search" content="제품을 고르면 그 부품이 있는 렉과 선반 칸이 노란색으로 켜지는 부품 위치 찾기 앱 시안. 실내·실외 배치도에서 렉을 끌어 옮기고 돌리며, 렉 정면 그림에서 선반과 부품을 추가·이동·수정·삭제한다. 파란 기둥과 주황 가로대의 창고 렉 모양. 다른 이름: 부품 지도, 선반 관리, 창고 배치도, parts locator.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<meta name="claude:search" content="제품을 고르면 그 부품이 있는 렉과 선반 칸이 주황색으로 켜지는 부품 위치 찾기 앱 시안. 사무실을 기준으로 놓인 렉 배치도에서 렉과 바닥 자리를 추가하고 끌어 옮기고 돌리며, 선반 그림에서 부품을 추가·이동·수정·삭제한다. 흰 바탕에 검정과 주황만 쓴 휴대폰 화면. 다른 이름: 부품 지도, 창고 배치도, 선반 관리, parts locator.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1420);--ink:light-dark(#0d1b2e,#edf3fb);--sub:light-dark(#4c5b70,#a7b5c9);--line:light-dark(#cdd6e2,#2c3b50);--soft:light-dark(#f0f4f9,#152132);--blue:light-dark(#0b4ea2,#3f86e0);--head:light-dark(#0b4ea2,#0a3a78);--beam:#f26a1b;--hit:#ffd400;--bad:light-dark(#b3201a,#ff8f87)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131315);--ink:light-dark(#18181b,#f4f4f5);--sub:light-dark(#66666f,#a5a5ae);--line:light-dark(#e4e4e8,#313136);--soft:light-dark(#f4f4f6,#1f1f23);--mid:light-dark(#c4c4cc,#4b4b53);--room:light-dark(#e7e7eb,#2a2a2f);--hit:#ff7a3d;--pale:light-dark(#ffd9c7,#6b3a22);--bad:light-dark(#c22a1c,#ff9a8f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
 button,input,select{font:inherit;color:inherit}
-button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-weight:500;cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible,.rack:focus-visible{outline:3px solid var(--beam);outline-offset:2px}
-button.main{background:var(--blue);border-color:var(--blue);color:#fff}
+button{min-height:44px;padding:6px 14px;border:0;border-radius:10px;background:var(--soft);font-weight:500;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,.rack:focus-visible{outline:2px solid var(--hit);outline-offset:2px}
+button.main,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 button.bad{color:var(--bad)}
-button:disabled{opacity:.4;cursor:default}
-button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-input,select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px}
-h1,h2,h3,p{margin:0}
-header{background:var(--head);color:#fff;padding:14px max(16px,calc((100vw - 1360px)/2))}
+button:disabled{opacity:.35;cursor:default}
+input,select{width:100%;min-height:46px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+h1,h2,p{margin:0}
+header{max-width:1392px;margin:auto;padding:12px 16px 0}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-h1{font-size:24px;line-height:1.1}
-header button{background:transparent;border-color:#ffffff80;color:#fff}
-.find{position:relative;margin-top:12px}
-.find input{background:#fff;color:#0d1b2e;border:0;min-height:50px;font-size:17px}
-.find input::placeholder{color:#5a6a80}
-.chips{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding:3px}
+h1{font-size:20px;font-weight:700;line-height:1.2}
+header #undo{background:none;padding-right:0}
+.find{margin-top:6px}
+.find input{background:var(--soft);border:0;min-height:50px;border-radius:12px}
+.find input::placeholder{color:var(--sub);opacity:1}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:10px -16px 0;padding:2px 16px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
 .chips button{flex:none;border-radius:22px}
-.chips button[aria-pressed=true]{background:var(--hit);border-color:var(--hit);color:#0d1b2e}
-main{max-width:1392px;margin:auto;padding:16px;display:grid;gap:20px}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
-.bar .gap{flex:1}
-.n{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:11px;background:var(--hit);color:#0d1b2e;font-weight:700;font-size:14px;line-height:22px;text-align:center}
-#wrap{overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--soft);max-height:64vh}
-#map{display:block;user-select:none;-webkit-user-select:none}
-.rack{cursor:pointer}
-.edit .rack{cursor:grab;touch-action:none}
-.rack rect.b{fill:var(--bg);stroke:var(--blue);stroke-width:.7}
-.rack .f{stroke:var(--beam);stroke-width:1.4}
-.rack text{fill:var(--ink);font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
-.rack.off{opacity:.38}.edit .rack.off{opacity:.7}.rack.off.sel{opacity:1}
-.rack.hit rect.b{fill:var(--hit)}.rack.hit text{fill:#0d1b2e}
-.rack.sel rect.b{stroke:var(--beam);stroke-width:1.3}
-.turn{cursor:grab;touch-action:none}.turn circle{fill:var(--beam)}
-.turn line{stroke:var(--beam);stroke-width:.6}
+main{max-width:1392px;margin:auto;padding:14px 16px;display:grid;gap:22px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.gap{flex:1}
+.n{margin-left:5px;color:var(--hit);font-weight:700}
+.mapbox{position:relative}
+#wrap{overflow:auto;border-radius:14px;background:var(--soft);max-height:66vh}
+#map{display:block;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.zoom{position:absolute;left:8px;bottom:8px;display:flex;gap:4px}
+.zoom button{width:44px;padding:0;background:var(--bg);font-size:20px}
+.rack rect{vector-effect:non-scaling-stroke;fill:var(--bg);stroke:var(--mid);stroke-width:1}
+.rack text{fill:var(--ink);font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.rack.floor rect{fill:transparent;stroke:var(--sub);stroke-width:1.5;stroke-dasharray:3 2.5}
+.rack.mark rect{fill:var(--room);stroke:none}.rack.mark text{fill:var(--sub)}
+.door path{fill:none;stroke:var(--sub);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.off:not(.mark):not(.sel){opacity:.4}
+.rack.hit rect,.rack.cur rect{stroke-dasharray:none}.rack.hit rect{fill:var(--hit);stroke:var(--hit)}.rack.hit text{fill:#18181b}
+.opened .rack.hit rect{fill:var(--pale);stroke:var(--pale)}.opened .rack.hit text{fill:var(--ink)}
+.opened .rack.cur rect{fill:var(--hit);stroke:var(--hit)}.opened .rack.cur text{fill:#18181b}
+.rack.cur{opacity:1!important}
+.edit #map{cursor:grab}
+.rack.sel rect{stroke:var(--ink);stroke-width:2.5}.door.sel path{stroke:var(--ink);stroke-width:3}
+.turn circle.k{fill:var(--ink)}.turn circle.h{fill:transparent}
+.turn line{stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .hint{color:var(--sub);font-size:14px;margin-top:8px}
-.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:6px}
-.tools b{width:100%}
-.side h2{font-size:22px;line-height:1.2}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.tools b{width:100%;font-size:18px}
+.side h2{font-size:20px;line-height:1.25}
 .list{list-style:none;margin:0;padding:0}
 .list li{padding:12px 0;border-top:1px solid var(--line)}
-.name{border:0;background:none;padding:0;min-height:32px;text-align:left;font-weight:700;font-size:17px}
-.name:hover{text-decoration:underline}
+.name{background:none;padding:0;min-height:32px;text-align:left;font-weight:600;font-size:17px}
 .list small{display:block;color:var(--sub);font-size:14px}
 .locs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.locs button{border-color:var(--blue);text-align:left}
-.empty{padding:28px 16px;background:var(--soft);border-radius:6px;text-align:center}
+.locs button{text-align:left}
+.empty{padding:28px 16px;background:var(--soft);border-radius:14px;text-align:center}
 .empty button{margin-top:12px}
-.front{overflow-x:auto;margin-top:12px;padding-bottom:4px}
-.frame{border:solid var(--blue);border-width:0 9px;padding-bottom:16px;background:var(--soft)}
-.row{border-bottom:8px solid var(--beam)}
-.lab{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 8px 0;font-weight:700}
-.lab button{min-width:44px;padding:4px 10px}
+.front{overflow-x:auto;margin-top:12px}
+.frame{border:solid var(--ink);border-width:0 3px;padding-bottom:10px}
+.row{border-bottom:3px solid var(--ink)}
+.lab{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 8px 0 10px;color:var(--sub);font-size:14px;font-weight:600}
+.lab button{min-width:44px;padding:4px 10px;color:var(--ink)}
+.lab button.bad{color:var(--bad)}
 .cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(92px,1fr)}
-.cell{min-height:88px;padding:8px 6px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-end;align-items:flex-end}
-.cell+.cell{border-left:2px dashed var(--line)}
-.box{flex:1 1 auto;border:1.5px solid var(--ink);border-radius:3px;padding:6px 8px;font-size:15px;line-height:1.25;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.finding .box{opacity:.45}
-.finding .box.hit,.box.flash{opacity:1;background:var(--hit);color:#0d1b2e;border-color:#0d1b2e;font-weight:700}
-.plus{flex:0 0 44px;border-style:dashed;padding:0;color:var(--sub);font-size:20px}
-.moving .cell{cursor:pointer;outline:2px dashed var(--blue);outline-offset:-4px}
-.moving .cell:hover,.cell.over{background:light-dark(#d8e7fb,#1d3b63)}
+.cell{min-height:72px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-end;align-items:flex-end}
+.cell+.cell{border-left:1px solid var(--line)}
+.ground{border:2px dashed var(--mid);border-radius:14px}.ground .cell{min-height:150px;align-content:flex-start}
+.box{flex:1 1 auto;border-radius:8px;padding:6px 10px;font-size:15px;line-height:1.25;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.finding .box{opacity:.55}
+.finding .box.hit,.box.flash{opacity:1;background:var(--hit);color:#18181b;font-weight:700}
+.plus{flex:0 0 44px;background:none;padding:0;color:var(--sub);font-size:22px}
+.moving .cell{cursor:pointer;background:var(--soft);outline:2px dashed var(--hit);outline-offset:-4px}
+.moving .cell:hover,.cell.over{background:var(--pale)}
 .moving .plus{display:none}.moving .box{pointer-events:none}
-.ghost{position:fixed;z-index:9;pointer-events:none;background:var(--hit);color:#0d1b2e;padding:8px 12px;border-radius:4px;font-weight:700;transform:translate(-50%,-130%)}
-#carry{position:sticky;top:0;z-index:5;background:var(--hit);color:#0d1b2e;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center}
-#carry button{background:#0d1b2e;color:#fff;border:0;flex:none}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);border-radius:6px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:12px}
-#toast button{background:transparent;color:inherit;border-color:currentColor;flex:none}
-dialog{width:min(480px,calc(100vw - 24px));max-height:88vh;overflow:auto;border:0;border-radius:10px;padding:20px;background:var(--bg);color:var(--ink)}
-dialog::backdrop{background:#0009}
-dialog h2{font-size:22px;margin-bottom:14px}
+.ghost{position:fixed;z-index:9;pointer-events:none;background:var(--hit);color:#18181b;padding:8px 12px;border-radius:8px;font-weight:700;transform:translate(-50%,-130%)}
+#carry{position:sticky;top:0;z-index:5;background:var(--hit);color:#18181b;padding:8px 16px;display:flex;gap:12px;align-items:center;justify-content:center}
+#carry button{background:#18181b;color:#fff;flex:none}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:8px;font-size:15px}
+#toast button{background:transparent;color:inherit;flex:none;text-decoration:underline;text-underline-offset:3px}
+dialog{width:min(480px,calc(100vw - 24px));max-height:88vh;overflow:auto;border:0;border-radius:18px;padding:20px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+dialog h2{font-size:20px;margin-bottom:14px}
 dialog label.f{display:block;font-weight:500;margin-bottom:14px}
 dialog label.f input,dialog label.f select{margin-top:4px;font-weight:400}
 fieldset{border:0;padding:0;margin:0 0 14px}legend{padding:0;font-weight:500;margin-bottom:4px}
 .pick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.pick label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:6px}
-.pick input{width:20px;min-height:20px;accent-color:var(--blue)}
+.pick label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;background:var(--soft);border-radius:10px}
+.pick input{width:20px;min-height:20px;accent-color:var(--hit)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:8px}
 .line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .line>:first-child{flex:1 1 150px}
-footer{max-width:1392px;margin:auto;padding:8px 16px 88px;color:var(--sub);font-size:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-@media(min-width:960px){main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px}#wrap{max-height:none}.back{display:none}}
-@media(max-width:959px){main.open .left,.tolist{display:none}}
-@media(max-width:600px){.bar{gap:6px}.bar button{padding:6px 10px}.side h2{font-size:20px}}
+footer{max-width:1392px;margin:auto;padding:8px 16px 88px;color:var(--sub);font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(max-width:600px){.lh h2{width:100%}.lh .gap{display:none}}
+@media(min-width:960px){main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px}#wrap{max-height:none}}
+@media(max-width:959px){
+ .opened header,.opened .left>.bar,.opened .left>.hint,.opened .zoom,.opened footer{display:none}
+ .opened #wrap{overflow:hidden}.opened #map{width:auto!important;height:200px;margin:auto}
+ .opened .rack:not(.cur):not(.mark) text{display:none}
+ .opened main{gap:14px}}
 </style></head><body>
-<header>
+<header id="head">
  <div class="top"><h1>부품 위치 찾기</h1><button data-a="undo" id="undo">되돌리기</button></div>
  <div class="find"><input id="q" type="search" autocomplete="off" aria-label="부품 또는 제품 검색" placeholder="부품 이름이나 제품으로 찾기"></div>
  <div class="chips" id="chips"></div>
 </header>
 <div id="carry" hidden></div>
 <main id="main"><section class="left" id="left" aria-label="배치도"></section><section class="side" id="side" aria-label="부품과 선반"></section></main>
-<footer><span>시안이에요. 처음 보이는 렉과 부품은 예시이고, 바꾼 내용은 이 브라우저에만 저장돼요.</span><button data-a="clear">예시 비우고 시작</button><button data-a="sample">예시로 되돌리기</button></footer>
+<footer id="foot"></footer>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
 <script>
 {
-const $=s=>document.querySelector(s), KEY='parts-finder-v1';
+const $=s=>document.querySelector(s), KEY='parts-finder-v2',OLD='parts-finder-v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const ZN={in:'실내',out:'실외'};
-const blank=()=>({zones:{in:{w:120,h:90},out:{w:120,h:90}},racks:[],parts:[],places:[],models:[]});
-function sample(){
-  const s=blank();
-  const m=['세탁기 WM-21','건조기 DR-16','냉장고 RF-80','전자레인지 MO-23'];
-  s.models=m.map((name,i)=>({id:'m'+i,name}));
-  const R=(id,name,zone,x,y,len,rot,cells,note='')=>s.racks.push({id,name,zone,x,y,len,dep:10,rot,note,shelves:cells.map((c,i)=>({id:id+i,cells:c}))});
-  R('a','A','in',24,14,34,0,[2,3,3,2],'입구 왼쪽');R('b','B','in',66,14,34,0,[2,2,3]);R('c','C','in',106,34,40,90,[1,2,2,2,3]);
-  R('d','D','in',34,46,30,0,[3,3]);R('e','E','in',70,52,30,30,[2,2,2],'비스듬히 놓여 있음');R('f','F','in',22,76,30,180,[1,2,2]);
-  R('g','G','out',28,18,40,0,[1,2]);R('h','H','out',88,24,40,345,[2,2,1]);R('i','I','out',40,62,44,90,[1,1,2],'천막 아래');
-  const P=(name,ms,...ls)=>{const id='p'+s.parts.length;s.parts.push({id,name,models:ms.map(i=>'m'+i),note:''});ls.forEach(([r,sh,c],i)=>s.places.push({id:id+'-'+i,part:id,rack:r,shelf:r+sh,cell:c}))};
-  P('배수펌프',[0,1],['a',2,1],['g',0,0]);P('급수밸브',[0],['a',2,0]);P('도어 고무패킹',[0],['h',1,0]);P('세탁기 메인보드',[0],['c',3,1]);P('드럼 벨트',[0,1],['a',1,2]);
-  P('건조 히터',[1],['b',1,0]);P('먼지 필터',[1],['b',2,2]);P('습도 센서',[1],['c',4,0]);
-  P('냉각팬 모터',[2],['d',1,1]);P('컴프레서',[2],['i',0,0],['f',0,0]);P('온도 센서',[2],['c',4,2]);P('냉장고 선반 유리',[2],['g',1,1]);P('도어 손잡이',[2],['e',1,1]);
-  P('마그네트론',[3],['d',0,2]);P('회전 접시',[3],['e',2,0]);P('고압 콘덴서',[3],['d',1,0]);
-  P('전원 코드',[0,1,2,3],['f',2,1]);P('도어 스위치',[0,3]);P('수평 조절 다리',[0,1,2]);
+const blank=()=>({zones:[{id:'out',name:'실외',w:162,h:132},{id:'in1',name:'실내1',w:120,h:90}],racks:[],parts:[],places:[],models:[]});
+function sample(){ // 렉 배치는 손으로 그린 메모 그대로, 부품과 제품(ex)은 예시
+  const s=blank(),zone='out',sh=id=>[0,1,2].map(i=>({id:id+'/'+i,cells:2}));
+  const put=(kind,name,x,y,len,dep,rot,more)=>s.racks.push({id:name,kind,name,zone,x,y,len,dep,rot,note:'',models:[],shelves:[],...more});
+  const R=(name,x,y,len,rot)=>put('rack',name,x,y,len,8,rot,{shelves:sh(name)});
+  put('mark','사무실',127,52,66,96,0);put('door','사무실 문',127,100,12,6,0);
+  for(let i=0;i<7;i++)R('A'+(i+1),87.5,11+13.5*i,13,90);
+  for(let i=0;i<6;i++){R('B'+(i+1),63.7,8+13.5*i,13,270);R('C'+(i+1),55.2,8+13.5*i,13,90)}
+  [['E',16,15.5,2,''],['F',10,31.5,3,''],['G',10,43.5,3,''],['H',16,60,2,''],['H',16,68.5,2,"'"]].forEach(([n,x,y,c,t])=>{for(let i=0;i<c;i++)R(n+(i+1)+t,x+11*i,y,10.5,0)});
+  R('J1',90,122,9.5,270);['J2','J3','J4'].forEach((n,i)=>R(n,99+10*i,111,9.5,0));['K1','K2','K3'].forEach((n,i)=>R(n,135+10*i,111,9.5,0));
+  put('floor','바닥',79,31.25,6,5,90,{id:'fl1',between:['A2','A3'],shelves:[{id:'fl1/0',cells:1}],ex:1});
+  s.models=['세탁기 WM-21','건조기 DR-16','냉장고 RF-80'].map((name,i)=>({id:'m'+i,name,ex:1}));
+  s.models.push({id:'hsm',name:'HSM-D2001A1'});s.racks.find(r=>r.name==='A1').models=['hsm'];
+  const P=(name,ms,...ls)=>{const id='p'+s.parts.length;s.parts.push({id,name,models:ms.map(i=>'m'+i),note:'',ex:1});ls.forEach(([r,k,c],i)=>s.places.push({id:id+'-'+i,part:id,rack:r,shelf:r+'/'+k,cell:c}))};
+  P('배수펌프',[0,1],['B2',1,1],['J3',0,0]);P('급수밸브',[0],['B2',2,0]);P('도어 고무패킹',[0],['fl1',0,0]);P('드럼 벨트',[0,1],['F2',1,0]);
+  P('건조 히터',[1],['C4',1,0]);P('먼지 필터',[1],['C4',2,1]);P('냉각팬 모터',[2],['A5',1,1]);P('컴프레서',[2],['K2',0,0]);P('온도 센서',[2],['G1',2,0]);
+  P('전원 코드',[0,1,2],['E2',2,1]);P('수평 조절 다리',[0,1]);
   return s;
 }
+function fromOld(o){const Z={in:'실내1',out:'실외'};return{...o,zones:['out','in'].map(k=>({id:k,name:Z[k],...o.zones[k]})),racks:o.racks.map(r=>({kind:'rack',models:[],...r}))}}
+const old=()=>{try{const o=JSON.parse(localStorage.getItem(OLD));return o?.racks?o:null}catch{return null}};
 let S,undo=[];
 try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
 if(!S?.racks)S=sample();
-const U={zone:'in',edit:false,rack:null,sel:null,model:'',q:'',carry:null,zoom:1,un:false,flash:null};
+const U={zone:S.zones[0].id,edit:false,sedit:false,group:false,rack:null,sel:null,model:'',q:'',carry:null,zoom:1,un:false,flash:null};
 const by=(k,id)=>S[k].find(x=>x.id===id);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
 let tt;
 function toast(msg,canUndo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${canUndo?'<button data-a="undo">되돌리기</button>':'<span></span>'}`;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 function commit(msg,fn){undo.push(JSON.stringify(S));if(undo.length>50)undo.shift();fn();const ok=save();render();toast(ok?msg:msg+' (이 브라우저에는 저장되지 않아요)',true)}
-function fixUI(){if(!by('racks',U.rack))U.rack=null;if(!by('racks',U.sel))U.sel=null;if(!by('models',U.model))U.model='';if(U.carry&&(!by('parts',U.carry.part)||U.carry.place&&!by('places',U.carry.place)))U.carry=null}
+function fixUI(){if(!by('zones',U.zone))U.zone=S.zones[0].id;if(!by('racks',U.rack))U.rack=null;if(!by('racks',U.sel))U.sel=null;if(!by('models',U.model))U.model='';if(U.carry&&(!by('parts',U.carry.part)||U.carry.place&&!by('places',U.carry.place)))U.carry=null}
 
 const mnames=p=>p.models.map(i=>by('models',i)?.name).filter(Boolean);
 const finding=()=>!!(U.model||U.q.trim());
@@ -148,8 +162,16 @@ function match(p){
   return U.q.toLowerCase().split(/\s+/).every(w=>hay.includes(w));
 }
 const shelfNo=(r,sid)=>r.shelves.findIndex(s=>s.id===sid)+1;
-function where(l,short){const r=by('racks',l.rack);const s=r.shelves.find(s=>s.id===l.shelf);
-  return `${short?'':ZN[r.zone]+' › '}${r.name}렉 › ${shelfNo(r,l.shelf)}단${s.cells>1?` › 왼쪽에서 ${l.cell+1}칸`:''}`}
+const nm=r=>{const[a,b]=(r.between||[]).map(i=>by('racks',i));return a&&b?`${a.name}–${b.name} 사이`:r.name};
+const full=r=>r.kind==='rack'?r.name+'렉':r.kind==='floor'?nm(r)+(/바닥$/.test(nm(r))?'':' 바닥'):r.name;
+const holds=r=>r.kind==='rack'||r.kind==='floor';
+const inZone=()=>S.racks.filter(r=>r.zone===U.zone);
+function where(l){const r=by('racks',l.rack),z=by('zones',r.zone).name+' › '+full(r);if(r.kind==='floor')return z;const s=r.shelves.find(s=>s.id===l.shelf);
+  return `${z} › ${shelfNo(r,l.shelf)}단${s.cells>1?` › 왼쪽에서 ${l.cell+1}칸`:''}`}
+function rackMatch(r){ // 렉 이름·메모·렉에 정해 둔 제품으로 찾기
+  if(!holds(r)||!finding()||U.model&&!r.models.includes(U.model))return false;
+  const hay=[full(r),r.note,...mnames(r)].join(' ').toLowerCase().replace(/\s/g,'');
+  return U.q.toLowerCase().split(/\s+/).every(w=>hay.includes(w))}
 const locs=p=>S.places.filter(l=>l.part===p.id);
 const cmp=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
 
@@ -159,46 +181,65 @@ function render(){
   $('#undo').disabled=!undo.length;
   $('#chips').innerHTML=`<button data-a="model" data-id="" aria-pressed="${!U.model}">전체 제품</button>`+S.models.map(m=>`<button data-a="model" data-id="${esc(m.id)}" aria-pressed="${U.model===m.id}">${esc(m.name)}</button>`).join('')+'<button data-a="models">제품 관리</button>';
   const c=$('#carry');c.hidden=!U.carry;
-  if(U.carry)c.innerHTML=`<span><b>${esc(by('parts',U.carry.part).name)}</b> 놓을 ${U.rack?'칸을':'렉을'} 누르세요</span><button data-a="drop">취소</button>`;
-  document.body.classList.toggle('moving',!!U.carry);document.body.classList.toggle('finding',finding());document.body.classList.toggle('edit',U.edit);
-  $('#main').classList.toggle('open',!!U.rack);
+  if(U.carry)c.innerHTML=`<span><b>${esc(by('parts',U.carry.part).name)}</b> 놓을 ${U.rack?(by('racks',U.rack).kind==='floor'?'바닥을':'칸을'):'렉이나 바닥을'} 누르세요</span><button data-a="drop">취소</button>`;
+  document.body.classList.toggle('moving',!!U.carry);document.body.classList.toggle('finding',finding());document.body.classList.toggle('edit',U.edit);document.body.classList.toggle('opened',!!U.rack);
+  const ex=['parts','models','racks'].some(k=>S[k].some(x=>x.ex));
+  $('#foot').innerHTML=`<span>${ex?'부품 이름과 세탁기·건조기·냉장고 제품, A2–A3 사이 바닥은 예시예요. ':''}시안이라 바꾼 내용은 이 브라우저에만 저장돼요.</span>${ex?'<button data-a="noex">예시 부품만 지우기</button>':''}<button data-a="sample">처음 상태로</button>${old()?'<button data-a="old">이전 시안 내용 불러오기</button>':''}`;
+  
   drawMap();U.rack?drawRack():drawList();
 }
-function hitCount(){const n={};for(const l of S.places)if(match(by('parts',l.part)))n[l.rack]=(n[l.rack]||0)+1;return n}
+function hitCount(){const n={};for(const l of S.places)if(match(by('parts',l.part)))n[l.rack]=(n[l.rack]||0)+1;for(const r of S.racks)if(rackMatch(r))n[r.id]=(n[r.id]||0)+1;return n}
+const phone=()=>matchMedia('(max-width:959px)').matches;
+const scale=()=>{const m=$('#map'),w=m?.getBoundingClientRect().width;return w?w/by('zones',U.zone).w:2.2};
 function drawMap(){
-  const old=$('#wrap'),sc=old?[old.scrollLeft,old.scrollTop]:[0,0];
-  const n=finding()?hitCount():null,z=S.zones[U.zone],rs=S.racks.filter(r=>r.zone===U.zone),sel=U.edit&&by('racks',U.sel);
-  const zoneN=k=>n?S.racks.filter(r=>r.zone===k).reduce((a,r)=>a+(n[r.id]||0),0):0;
-  $('#left').innerHTML=`<div class="bar">${Object.keys(ZN).map(k=>`<button data-a="zone" data-id="${k}" aria-pressed="${U.zone===k}">${ZN[k]}${zoneN(k)?`<span class="n">${zoneN(k)}</span>`:''}</button>`).join('')}<span class="gap"></span>
-  <button data-a="zoom" data-d="-1" aria-label="작게 보기" ${U.zoom<=1?'disabled':''}>−</button><button data-a="zoom" data-d="1" aria-label="크게 보기" ${U.zoom>=4?'disabled':''}>＋</button>
-  <button data-a="edit" aria-pressed="${U.edit}">${U.edit?'편집 끝내기':'배치 편집'}</button></div>
-  ${U.edit?'<div class="bar"><button class="main" data-a="newrack">렉 추가</button><button data-a="grow">공간 넓히기</button></div>':''}
-  <div id="wrap"><svg id="map" viewBox="0 0 ${z.w} ${z.h}" style="width:${U.zoom*100}%">
-  <defs><pattern id="g" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="var(--line)" stroke-width=".25"/></pattern></defs><rect width="100%" height="100%" fill="url(#g)" data-a="nosel"/>
-  ${rs.map(r=>{const h=n?.[r.id]||0;return `<g class="rack ${n?(h?'hit':'off'):''} ${sel===r||U.rack===r.id?'sel':''}" data-r="${esc(r.id)}" tabindex="0" role="button" aria-label="${esc(r.name)}렉${h?`, 찾는 부품 ${h}곳`:''}" transform="translate(${r.x} ${r.y})"><g class="t" transform="rotate(${r.rot})"><rect class="b" x="${-r.len/2}" y="${-r.dep/2}" width="${r.len}" height="${r.dep}" rx="1"/><line class="f" x1="${-r.len/2+.6}" x2="${r.len/2-.6}" y1="${r.dep/2}" y2="${r.dep/2}"/>${sel===r?`<g class="turn"><line y1="${-r.dep/2}" y2="${-r.dep/2-5}"/><circle cy="${-r.dep/2-7}" r="3.4"/></g>`:''}</g><text>${esc(r.name)}${h?` · ${h}`:''}</text></g>`}).join('')}
-  </svg></div>
-  ${rs.length?`<p class="hint">${U.edit?'렉을 끌어서 옮기고, 주황 동그라미를 돌리면 방향이 바뀌어요.':'주황 선이 렉의 앞면이에요. 렉을 누르면 선반이 보여요.'}</p>`:`<div class="empty" style="margin-top:10px">${ZN[U.zone]}에 등록된 렉이 없어요.<br><button class="main" data-a="newrack">첫 렉 추가</button></div>`}
-  ${sel?`<div class="tools"><b>${esc(sel.name)}렉 · ${sel.rot}°</b><button data-a="rot" data-d="-15">왼쪽 15°</button><button data-a="rot" data-d="15">오른쪽 15°</button><button data-a="rot" data-d="90">90° 돌리기</button><button data-a="len" data-d="-4">짧게</button><button data-a="len" data-d="4">길게</button><button data-a="open">선반 보기</button><button data-a="copyrack">복제</button><button data-a="editrack">수정</button><button class="bad" data-a="delrack">삭제</button></div>`:''}`;
+  const o=$('#wrap'),sc=o?[o.scrollLeft,o.scrollTop]:[0,0];
+  const n=finding()?hitCount():null,z=by('zones',U.zone),rs=inZone(),sel=U.edit&&by('racks',U.sel);
+  const zoneN=k=>n?S.racks.filter(r=>r.zone===k&&n[r.id]).length:0;
+  const k=($('#left').clientWidth||358)*U.zoom/z.w,ord={mark:0,door:1,rack:2,floor:3};
+  const one=r=>{const h=n?.[r.id],c=`${r.kind} ${n&&!h?'off':''} ${h?'hit':''} ${sel===r?'sel':''} ${U.rack===r.id?'cur':''}`,a=-r.len/2,b=-r.dep/2,p=10/k;
+    const body=r.kind==='door'?`<path d="M${a} ${-b}V${b}M${-a} ${-b}V${b}M${a} ${b}Q0 ${b} 0 ${-b}M${-a} ${b}Q0 ${b} 0 ${-b}"/>`:`<rect x="${a}" y="${b}" width="${r.len}" height="${r.dep}" rx="${r.kind==='mark'?2:.8}"/>`;
+    return `<g class="rack ${c}" data-r="${esc(r.id)}" ${holds(r)||U.edit?`tabindex="0" role="button"`:''} aria-label="${esc(full(r))}${h?', 찾는 부품 있음':''}" transform="translate(${r.x} ${r.y})"><g class="t" transform="rotate(${r.rot})">${body}${sel===r&&r.kind!=='mark'?`<g class="turn"><line y1="${b}" y2="${b-p}"/><circle class="k" cy="${b-1.7*p}" r="${.8*p}"/><circle class="h" cy="${b-1.7*p}" r="${2*p}"/></g>`:''}</g>${r.kind==='rack'||r.kind==='mark'?`<text>${esc(r.name)}</text>`:''}</g>`};
+  $('#left').innerHTML=`<div class="bar">${S.zones.map(q=>`<button data-a="zone" data-id="${esc(q.id)}" aria-pressed="${U.zone===q.id}">${esc(q.name)}${zoneN(q.id)?`<span class="n">${zoneN(q.id)}</span>`:''}</button>`).join('')}<button data-a="zones" aria-label="장소 추가·관리">＋</button><span class="gap"></span>
+  <button data-a="edit" aria-pressed="${U.edit}">${U.edit?'완료':'배치 편집'}</button></div>
+  ${U.edit?'<div class="bar"><button data-a="newrack">렉 추가</button><button data-a="newfloor">바닥 자리 추가</button><button data-a="newmark">사무실·기둥 추가</button><button data-a="grow">공간 넓히기</button></div>':''}
+  <div class="mapbox"><div id="wrap"><svg id="map" viewBox="0 0 ${z.w} ${z.h}" style="width:${U.zoom*100}%">${rs.sort((a,b)=>ord[a.kind]-ord[b.kind]||(a===sel)-(b===sel)).map(one).join('')}</svg></div>
+  <div class="zoom"><button data-a="zoom" data-d="-1" aria-label="작게 보기" ${U.zoom<=1?'disabled':''}>−</button><button data-a="zoom" data-d="1" aria-label="크게 보기" ${U.zoom>=5?'disabled':''}>＋</button></div></div>
+  ${rs.length?`<p class="hint">${U.edit?'끌어서 옮기고, 검은 동그라미를 돌려 방향을 바꾸세요. 사무실은 한 번 누른 뒤 끌면 돼요.':'렉을 누르면 선반이 보여요. 점선 네모는 바닥 자리예요.'}</p>`:`<div class="empty" style="margin-top:10px">${esc(z.name)}에 등록된 렉이 없어요.<br><button class="main" data-a="newrack">첫 렉 추가</button></div>`}
+  ${sel?`<div class="tools"><b>${esc(full(sel))}</b>${sel.kind==='rack'?`<button data-a="group" aria-pressed="${U.group}">${esc(prefix(sel))}줄 함께</button>`:''}${sel.kind==='mark'?'':'<button data-a="rot" data-d="-15">↺ 15°</button><button data-a="rot" data-d="15">↻ 15°</button><button data-a="rot" data-d="90">↻ 90°</button>'}<button data-a="len" data-d="-1">가로 −</button><button data-a="len" data-d="1">가로 ＋</button>${sel.kind==='mark'||sel.kind==='floor'?'<button data-a="dep" data-d="-1">세로 −</button><button data-a="dep" data-d="1">세로 ＋</button>':''}${holds(sel)?'<button data-a="open">안에 보기</button>':''}${sel.kind==='rack'?'<button data-a="copyrack">복제</button>':''}<button data-a="editrack">수정</button><button class="bad" data-a="delrack">삭제</button></div>`:''}`;
   const w=$('#wrap');w.scrollLeft=sc[0];w.scrollTop=sc[1];sizeText();
 }
-function sizeText(){const m=$('#map');if(m?.clientWidth)m.setAttribute('font-size',15*S.zones[U.zone].w/m.clientWidth)}
+function sizeText(){const m=$('#map');if(!m)return;const k=scale();if(k)m.setAttribute('font-size',Math.max(11.5,Math.min(20,k*3.6))/k)}
+const prefix=r=>(r.name.match(/^[^\d]+/)||[r.name])[0].trim();
+function team(r){ // 함께 움직일 것들
+  if(!U.group||r.kind!=='rack')return[r];
+  const t=S.racks.filter(q=>q.kind==='rack'&&q.zone===r.zone&&prefix(q)===prefix(r)),ids=t.map(q=>q.id);
+  return[...t,...S.racks.filter(q=>q.between?.length&&q.between.every(i=>ids.includes(i)))]}
+/* 손가락에서 가장 가까운 렉 (작은 렉도 쉽게 눌리게) */
+function near(e){
+  const[x,y]=pt(e),lim=14/scale();let best=null,bd=lim;
+  for(const r of inZone()){if(!holds(r)&&!(U.edit&&r.kind==='door'))continue;const a=-r.rot*Math.PI/180,dx=x-r.x,dy=y-r.y,u=dx*Math.cos(a)-dy*Math.sin(a),v=dx*Math.sin(a)+dy*Math.cos(a);
+    const d=Math.hypot(Math.max(0,Math.abs(u)-r.len/2),Math.max(0,Math.abs(v)-r.dep/2))-(r.kind==='floor'?.5:0);if(d<bd){bd=d;best=r}}
+  return best||(U.edit&&inZone().find(r=>r.kind==='mark'&&Math.abs(x-r.x)<r.len/2&&Math.abs(y-r.y)<r.dep/2))||null}
 function drawList(){
   const un=S.parts.filter(p=>!locs(p).length).length,f=finding();
   let ps=S.parts.filter(match);if(U.un)ps=ps.filter(p=>!locs(p).length);ps.sort(cmp);
   const title=U.un?'위치를 정할 부품':U.model?by('models',U.model).name:f?'찾은 부품':'전체 부품';
-  $('#side').innerHTML=`<div class="bar"><h2>${esc(title)} ${ps.length}개</h2><span class="gap"></span>${un||U.un?`<button data-a="un" aria-pressed="${U.un}">위치 미정 ${un}</button>`:''}<button class="main" data-a="newpart">부품 추가</button></div>
+  const rk=U.un?[]:S.racks.filter(rackMatch);
+  $('#side').innerHTML=`<div class="bar lh"><h2>${esc(title)} ${ps.length}개</h2><span class="gap"></span>${un||U.un?`<button data-a="un" aria-pressed="${U.un}">위치 미정 ${un}</button>`:''}<button class="main" data-a="newpart">부품 추가</button></div>
+  ${rk.length?`<p class="hint" style="margin:0">${U.model?'이 제품을 두는 렉':'찾은 렉'}</p><div class="locs" style="margin-bottom:14px">${rk.map(r=>`<button data-a="rack" data-id="${esc(r.id)}">${esc(by('zones',r.zone).name+' › '+full(r))}</button>`).join('')}</div>`:''}
   ${ps.length?`<ul class="list">${ps.map(p=>`<li><button class="name" data-a="part" data-id="${esc(p.id)}">${esc(p.name)}</button><small>${esc(mnames(p).join(', ')||'제품 미지정')}${p.note?' · '+esc(p.note):''}</small><div class="locs">${locs(p).map(l=>`<button data-a="go" data-id="${esc(l.id)}">${esc(where(l))}</button>`).join('')||`<button data-a="put" data-id="${esc(p.id)}">위치 정하기</button>`}</div></li>`).join('')}</ul>`
-  :`<div class="empty">${S.parts.length?'맞는 부품이 없어요.':'아직 부품이 없어요. 렉을 만든 뒤 선반 칸의 ＋를 누르면 바로 등록돼요.'}</div>`}`;
+  :rk.length?'':`<div class="empty">${S.parts.length?'맞는 부품이 없어요.':'아직 부품이 없어요. 렉을 만든 뒤 선반 칸의 ＋를 누르면 바로 등록돼요.'}</div>`}`;
 }
 function drawRack(){
   const r=by('racks',U.rack),f=finding();
   const sc=$('.front')?.scrollLeft||0;
-  $('#side').innerHTML=`<button class="back" data-a="close">← 배치도로</button>
-  <div class="bar" style="margin-top:8px"><h2>${esc(ZN[r.zone])} ${esc(r.name)}렉</h2><span class="gap"></span><button data-a="edit" aria-pressed="${U.edit}">${U.edit?'편집 끝내기':'선반 편집'}</button><button data-a="editrack">렉 수정</button><button class="tolist" data-a="close">목록</button></div>
-  ${r.note?`<p class="hint">${esc(r.note)}</p>`:''}
-  ${U.edit?'<button class="main" data-a="addshelf">맨 위에 단 추가</button>':''}
-  <div class="front"><div class="frame" style="min-width:${Math.max(1,...r.shelves.map(s=>s.cells))*92+18}px">${r.shelves.map((s,i)=>({s,i})).reverse().map(({s,i})=>`<div class="row"><div class="lab">${i+1}단${U.edit?`<span class="gap" style="flex:1"></span><button data-a="cells" data-s="${esc(s.id)}" data-d="-1" ${s.cells<2?'disabled':''}>칸 −</button><button data-a="cells" data-s="${esc(s.id)}" data-d="1" ${s.cells>7?'disabled':''}>칸 ＋</button><button data-a="shift" data-s="${esc(s.id)}" data-d="1" aria-label="위로" ${i===r.shelves.length-1?'disabled':''}>↑</button><button data-a="shift" data-s="${esc(s.id)}" data-d="-1" aria-label="아래로" ${i?'':'disabled'}>↓</button><button class="bad" data-a="delshelf" data-s="${esc(s.id)}">삭제</button>`:''}</div>
+  const fl=r.kind==='floor',E=U.sedit&&!fl;
+  $('#side').innerHTML=`<div class="bar"><button data-a="close" aria-label="닫기">←</button><h2>${esc(full(r))}</h2><span class="gap"></span>${fl?'':`<button data-a="sedit" aria-pressed="${U.sedit}">${U.sedit?'완료':'선반 편집'}</button>`}<button data-a="editrack">수정</button></div>
+  ${[...mnames(r),r.note].filter(Boolean).length?`<p class="hint">${esc([...mnames(r),r.note].filter(Boolean).join(' · '))}</p>`:''}
+  ${E?'<button data-a="addshelf">맨 위에 단 추가</button>':''}
+  <div class="front"><div class="${fl?'ground':'frame'}" style="min-width:${Math.max(1,...r.shelves.map(s=>s.cells))*92+18}px">${r.shelves.map((s,i)=>({s,i})).reverse().map(({s,i})=>`<div class="${fl?'':'row'}"><div class="lab">${fl?'바닥에 있는 부품':i+1+'단'}${E?`<span class="gap" style="flex:1"></span><button data-a="cells" data-s="${esc(s.id)}" data-d="-1" ${s.cells<2?'disabled':''}>칸 −</button><button data-a="cells" data-s="${esc(s.id)}" data-d="1" ${s.cells>7?'disabled':''}>칸 ＋</button><button data-a="shift" data-s="${esc(s.id)}" data-d="1" aria-label="위로" ${i===r.shelves.length-1?'disabled':''}>↑</button><button data-a="shift" data-s="${esc(s.id)}" data-d="-1" aria-label="아래로" ${i?'':'disabled'}>↓</button><button class="bad" data-a="delshelf" data-s="${esc(s.id)}">삭제</button>`:''}</div>
   <div class="cells">${Array.from({length:s.cells},(_,c)=>`<div class="cell" data-s="${esc(s.id)}" data-c="${c}" ${U.carry?`tabindex="0" role="button" aria-label="${i+1}단 ${c+1}칸에 놓기"`:''}>${S.places.filter(l=>l.rack===r.id&&l.shelf===s.id&&l.cell===c).map(l=>{const p=by('parts',l.part);return `<button class="box ${f&&match(p)?'hit':''} ${U.flash===l.id?'flash':''}" data-a="part" data-id="${esc(p.id)}" data-l="${esc(l.id)}">${esc(p.name)}</button>`}).join('')}<button class="plus" data-a="newpart" data-s="${esc(s.id)}" data-c="${c}" aria-label="${i+1}단 ${c+1}칸에 부품 추가">＋</button></div>`).join('')}</div></div>`).join('')||'<p class="empty">단이 없어요. 선반 편집을 눌러 추가하세요.</p>'}</div></div>
+  <div class="bar" style="margin-top:12px">${fl?'':'<button data-a="newfloor" data-id="'+esc(r.id)+'">옆 바닥에 둔 부품이 있어요</button>'}</div>
   <p class="hint">부품을 길게 눌러 끌면 다른 칸으로 옮겨져요. 다른 렉으로 옮기려면 부품을 누르고 이동을 고르세요.</p>`;
   $('.front').scrollLeft=sc;
 }
@@ -209,33 +250,65 @@ function open(html,submit){onSubmit=submit;dlg.innerHTML=`<form>${html}</form>`;
 dlg.addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.target);onSubmit?.(d,e.submitter?.value)});
 dlg.addEventListener('click',e=>{if(e.target===dlg&&!dlg.querySelector('input'))dlg.close()});
 const acts=(x='',ok='저장')=>`<div class="acts">${x}<button type="button" data-a="x">취소</button><button class="main" value="ok">${ok}</button></div>`;
-function nextName(){const u=new Set(S.racks.map(r=>r.name));for(let k=0;;k++)for(let i=0;i<26;i++){const n=String.fromCharCode(65+i)+(k||'');if(!u.has(n))return n}}
+function nextName(){const u=new Set(S.racks.map(r=>r.name)),c=cur();if(c?.kind==='rack'&&/\d/.test(c.name))for(let i=1;;i++)if(!u.has(prefix(c)+i))return prefix(c)+i;for(let k=0;;k++)for(let i=0;i<26;i++){const n=String.fromCharCode(65+i)+(k||'');if(!u.has(n))return n}}
 const half=r=>{const a=r.rot*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));return[c*r.len/2+s*r.dep/2,s*r.len/2+c*r.dep/2]};
-function clamp(r){const z=S.zones[r.zone],[hx,hy]=half(r);r.x=Math.round(Math.max(hx,Math.min(z.w-hx,r.x)));r.y=Math.round(Math.max(hy,Math.min(z.h-hy,r.y)))}
-function settle(r){ // 빈 자리 찾기, 없으면 공간을 아래로 넓힘
-  const z=S.zones[r.zone],[hx,hy]=half(r),o=S.racks.filter(q=>q!==r&&q.zone===r.zone).map(q=>[q.x,q.y,...half(q)]);
-  for(;;z.h+=20)for(let y=hy+3;y<=z.h-hy;y+=4)for(let x=hx+3;x<=z.w-hx;x+=4)if(o.every(q=>Math.abs(q[0]-x)>=q[2]+hx+2||Math.abs(q[1]-y)>=q[3]+hy+2)){r.x=Math.round(x);r.y=Math.round(y);return}
+const r1=v=>Math.round(v*2)/2;
+function clamp(r){const z=by('zones',r.zone),[hx,hy]=half(r);r.x=r1(Math.max(hx,Math.min(z.w-hx,r.x)));r.y=r1(Math.max(hy,Math.min(z.h-hy,r.y)))}
+const free=(r,x,y,g=0,skip=[])=>{const[hx,hy]=half(r);return S.racks.every(q=>{if(q===r||q.zone!==r.zone||q.kind==='door'||skip.includes(q))return true;const[a,b]=half(q);return Math.abs(q.x-x)>=a+hx+g||Math.abs(q.y-y)>=b+hy+g})};
+function settle(r){ // 렉은 빈 자리로, 바닥 자리는 두 렉 사이로
+  const z=by('zones',r.zone),[a,b]=(r.between||[]).map(i=>by('racks',i));
+  if(a&&b){r.rot=a.rot;const t=a.rot*Math.PI/180,d=a.dep/2+r.dep/2+1,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    const c=[0,1,-1].map(k=>[mx-Math.sin(t)*d*k,my+Math.cos(t)*d*k]).find(([x,y])=>free(r,x,y))||[mx,my];[r.x,r.y]=c;clamp(r);return}
+  const[hx,hy]=half(r);
+  for(;;z.h+=20)for(let y=hy+2;y<=z.h-hy;y+=3)for(let x=hx+2;x<=z.w-hx;x+=3)if(free(r,x,y,1)){r.x=r1(x);r.y=r1(y);return}
 }
+const zoneSel=r=>`<label class="f">장소<select id="rk-zone" name="zone">${S.zones.map(z=>`<option value="${esc(z.id)}" ${(r?r.zone:U.zone)===z.id?'selected':''}>${esc(z.name)}</option>`).join('')}</select></label>`;
+const modelPick=(on,q)=>`<fieldset><legend>${q}</legend><div class="pick">${S.models.map(m=>`<label><input type="checkbox" name="m" value="${esc(m.id)}" ${on.includes(m.id)?'checked':''}>${esc(m.name)}</label>`).join('')}</div><input id="pt-new" name="nm" aria-label="새 제품 이름" placeholder="목록에 없으면 새 제품 이름"></fieldset>`;
+function takeModels(d){const ms=d.getAll('m'),n=d.get('nm').trim();if(n){let m=S.models.find(m=>m.name===n);if(!m)S.models.push(m={id:uid(),name:n});ms.push(m.id)}return[...new Set(ms)]}
+const delBtn=r=>r?'<button type="button" class="bad" data-a="delrack">삭제</button>':'';
+function added(q){S.racks.push(q);settle(q);U.zone=q.zone;if(U.edit&&!U.rack)U.sel=q.id;else if(holds(q))U.rack=q.id}
 function rackForm(r){
-  open(`<h2>${r?'렉 수정':'렉 추가'}</h2><label class="f">렉 이름<input id="rk-name" name="name" required maxlength="12" value="${esc(r?r.name:nextName())}"></label>
-  <label class="f">장소<select id="rk-zone" name="zone">${Object.keys(ZN).map(k=>`<option value="${k}" ${(r?r.zone:U.zone)===k?'selected':''}>${ZN[k]}</option>`).join('')}</select></label>
-  ${r?'':`<div class="two"><label class="f">몇 단<input id="rk-n" name="n" type="number" min="1" max="12" value="4" required></label><label class="f">단마다 몇 칸<input id="rk-c" name="c" type="number" min="1" max="8" value="2" required></label></div><p class="hint" style="margin:0 0 14px">단마다 칸 수가 달라도 괜찮아요. 만든 뒤 선반 편집에서 바꿀 수 있어요.</p>`}
-  <label class="f">메모<input id="rk-note" name="note" value="${esc(r?.note)}" placeholder="예: 입구 왼쪽, 천막 아래"></label>${acts(r?'<button type="button" class="bad" data-a="delrack">렉 삭제</button>':'')}`,d=>{
+  open(`<h2>${r?'렉 수정':'렉 추가'}</h2><label class="f">렉 이름<input id="rk-name" name="name" required maxlength="12" value="${esc(r?r.name:nextName())}"></label>${zoneSel(r)}
+  ${r?'':`<div class="two"><label class="f">몇 단<input id="rk-n" name="n" type="number" min="1" max="12" value="3" required></label><label class="f">단마다 몇 칸<input id="rk-c" name="c" type="number" min="1" max="8" value="2" required></label></div>`}
+  ${modelPick(r?r.models:[],'이 렉에 두는 제품 (몰라도 괜찮아요)')}
+  <label class="f">메모<input id="rk-note" name="note" value="${esc(r?.note)}" placeholder="예: 문 바로 앞"></label>${acts(delBtn(r))}`,d=>{
     const name=d.get('name').trim().replace(/\s*렉$/,'');if(!name)return;
-    if(S.racks.some(q=>q!==r&&q.name===name)){toastIn('같은 이름의 렉이 있어요. 다른 이름을 써 주세요.');return}
+    if(S.racks.some(q=>q!==r&&q.kind==='rack'&&q.name===name)){toastIn('같은 이름의 렉이 있어요. 다른 이름을 써 주세요.');return}
     dlg.close();const zone=d.get('zone'),note=d.get('note').trim();
     commit(`${name}렉을 ${r?'수정했어요':'추가했어요'}`,()=>{
-      if(r){const moved=r.zone!==zone;Object.assign(r,{name,zone,note});if(moved)settle(r)}
-      else{const q={id:uid(),name,zone,note,x:0,y:0,len:30,dep:10,rot:0,shelves:Array.from({length:+d.get('n')},()=>({id:uid(),cells:+d.get('c')}))};S.racks.push(q);settle(q);if(U.edit)U.sel=q.id;U.rack=U.edit?null:q.id}
-      U.zone=zone;
+      const models=takeModels(d);
+      if(r){const moved=r.zone!==zone;Object.assign(r,{name,zone,note,models});if(moved){settle(r);U.zone=zone}}
+      else{const like=S.racks.find(q=>q.kind==='rack'&&q.zone===zone&&prefix(q)===prefix({name}))||{len:10.5,dep:7,rot:0};added({id:uid(),kind:'rack',name,zone,note,models,x:0,y:0,len:like.len,dep:like.dep,rot:like.rot,shelves:Array.from({length:+d.get('n')},()=>({id:uid(),cells:+d.get('c')}))})}
     })});
+}
+function floorForm(r,a){
+  const rs=S.racks.filter(q=>q.kind==='rack'&&q.zone===(r?.zone||by('racks',a)?.zone||U.zone)).sort(cmp),b=r?.between||(a?[a,rs[rs.findIndex(q=>q.id===a)+1]?.id||rs[rs.findIndex(q=>q.id===a)-1]?.id]:[]);
+  const sel=(i,l)=>`<label class="f">${l}<select id="fl-${i}" name="b${i}"><option value="">고르지 않음</option>${rs.map(q=>`<option value="${esc(q.id)}" ${b[i]===q.id?'selected':''}>${esc(q.name)}</option>`).join('')}</select></label>`;
+  open(`<h2>${r?'바닥 자리 수정':'바닥 자리 추가'}</h2><p class="hint" style="margin:-8px 0 14px">어느 렉과 어느 렉 사이인지 고르면 배치도에 자리가 생겨요.</p><div class="two">${sel(0,'이 렉과')}${sel(1,'이 렉 사이')}</div>
+  <label class="f">렉 사이가 아니면 이름 쓰기<input id="fl-name" name="name" value="${esc(r&&!r.between?.length?r.name:'')}" placeholder="예: 사무실 문 옆"></label><label class="f">메모<input id="fl-note" name="note" value="${esc(r?.note)}"></label>${acts(delBtn(r))}`,d=>{
+    const between=[d.get('b0'),d.get('b1')].filter(Boolean),name=d.get('name').trim(),two=between.length===2&&between[0]!==between[1];
+    if(!two&&!name){toastIn('서로 다른 렉 두 개를 고르거나 이름을 써 주세요.');return}
+    const same=two&&S.racks.find(q=>q!==r&&q.between?.length===2&&between.every(i=>q.between.includes(i)));
+    dlg.close();if(same&&!r){if(U.edit&&!U.rack){U.sel=same.id;render()}else openRack(same.id);toast('이미 있는 바닥 자리예요');return}
+    const v={between:two?between:[],name:name||'바닥',note:d.get('note').trim()};
+    commit(r?'바닥 자리를 수정했어요':'바닥 자리를 추가했어요',()=>{
+      if(r){const moved=two&&between.join()!==(r.between||[]).join();Object.assign(r,v);delete r.ex;if(moved)settle(r)}
+      else added({id:uid(),kind:'floor',zone:rs[0]&&two?by('racks',between[0]).zone:U.zone,models:[],x:0,y:0,len:6,dep:5,rot:0,shelves:[{id:uid(),cells:1}],...v})})});
+}
+function markForm(r){
+  open(`<h2>${r?'이름 수정':'사무실·기둥 추가'}</h2><p class="hint" style="margin:-8px 0 14px">위치를 알아보기 쉽게 배치도에 그려 두는 표시예요.</p><label class="f">이름<input id="mk-name" name="name" required maxlength="12" value="${esc(r?.name)}" placeholder="예: 사무실, 기둥, 화장실"></label>${acts(delBtn(r))}`,d=>{
+    const name=d.get('name').trim();if(!name)return;dlg.close();commit(r?'수정했어요':`${name}을(를) 추가했어요`,()=>{if(r)r.name=name;else added({id:uid(),kind:'mark',name,zone:U.zone,note:'',models:[],x:0,y:0,len:20,dep:14,rot:0,shelves:[]})})});
+}
+function zoneForm(){
+  open(`<h2>장소 관리</h2>${S.zones.map(z=>`<div class="line"><input id="zn-${esc(z.id)}" name="${esc(z.id)}" aria-label="장소 이름" required maxlength="12" value="${esc(z.name)}"><small>렉 ${S.racks.filter(r=>r.zone===z.id&&r.kind==='rack').length}개</small><button type="button" class="bad" data-a="delzone" data-id="${esc(z.id)}" ${S.zones.length<2?'disabled':''}>삭제</button></div>`).join('')}
+  <label class="f" style="margin-top:12px">새 장소<input id="zn-new" name="+" maxlength="12" placeholder="예: 실내2"></label>${acts()}`,d=>{dlg.close();commit('장소를 저장했어요',()=>{S.zones.forEach(z=>{z.name=d.get(z.id)?.trim()||z.name});const n=d.get('+').trim();if(n){const z={id:uid(),name:n,w:120,h:90};S.zones.push(z);U.zone=z.id;U.rack=U.sel=null}})});
 }
 function toastIn(m){let p=dlg.querySelector('.err');if(!p){p=document.createElement('p');p.className='err';p.style.color='var(--bad)';p.setAttribute('role','alert');dlg.querySelector('.acts').before(p)}p.textContent=m}
 function partForm(p,spot){
   const on=p?p.models:U.model?[U.model]:[];
   open(`<h2>${p?'부품 수정':'부품 추가'}</h2>${spot?`<p class="hint" style="margin:-8px 0 12px">${esc(where(spot))}</p>`:''}
   <label class="f">부품 이름<input id="pt-name" name="name" required autocomplete="off" list="pt-names" value="${esc(p?.name)}"><datalist id="pt-names">${p?'':S.parts.map(q=>`<option value="${esc(q.name)}">`).join('')}</datalist></label>
-  <fieldset><legend>어느 제품에 쓰나요? (여러 개 가능)</legend><div class="pick">${S.models.map(m=>`<label><input type="checkbox" name="m" value="${esc(m.id)}" ${on.includes(m.id)?'checked':''}>${esc(m.name)}</label>`).join('')}</div><input id="pt-new" name="nm" aria-label="새 제품 이름" placeholder="목록에 없으면 새 제품 이름"></fieldset>
+  ${modelPick(on,'어느 제품에 쓰나요? (여러 개 가능)')}
   <label class="f">메모<input id="pt-note" name="note" value="${esc(p?.note)}" placeholder="예: 파란 상자 안"></label>
   ${acts(spot?'<button value="more">저장하고 하나 더</button>':'')}`,(d,how)=>{
     const name=d.get('name').trim();if(!name)return;
@@ -243,12 +316,11 @@ function partForm(p,spot){
     if(same&&(p||!spot)){toastIn('같은 이름의 부품이 이미 있어요.');return}
     dlg.close();
     commit(same?`${name} 위치를 추가했어요`:p?`${name}을(를) 수정했어요`:`${name}을(를) 추가했어요`,()=>{
-      let ms=d.getAll('m');const nm=d.get('nm').trim();
-      if(nm){let m=S.models.find(m=>m.name===nm);if(!m)S.models.push(m={id:uid(),name:nm});ms.push(m.id)}
+      let ms=takeModels(d);
       const note=d.get('note').trim();let q=p||same;
       if(!q)S.parts.push(q={id:uid(),name,models:[],note});
       if(same){ms=[...same.models,...ms]}
-      q.models=[...new Set(ms)];q.name=name;if(note||p)q.note=note;
+      q.models=[...new Set(ms)];delete q.ex;q.name=name;if(note||p)q.note=note;
       if(spot&&!S.places.some(l=>l.part===q.id&&l.shelf===spot.shelf&&l.cell===spot.cell))S.places.push({...spot,id:uid(),part:q.id});
     });
     if(how==='more')partForm(null,spot);
@@ -263,12 +335,12 @@ function partCard(id){
 }
 function modelForm(){
   open(`<h2>제품 관리</h2>${S.models.map(m=>`<div class="line"><input id="md-${esc(m.id)}" name="${esc(m.id)}" aria-label="제품 이름" required value="${esc(m.name)}"><small>부품 ${S.parts.filter(p=>p.models.includes(m.id)).length}개</small><button type="button" class="bad" data-a="delmodel" data-id="${esc(m.id)}">삭제</button></div>`).join('')}
-  <label class="f" style="margin-top:12px">새 제품<input id="md-new" name="+" placeholder="예: 식기세척기 DW-12"></label>${acts()}`,d=>{dlg.close();commit('제품 목록을 저장했어요',()=>{S.models.forEach(m=>{m.name=d.get(m.id)?.trim()||m.name});const n=d.get('+').trim();if(n&&!S.models.some(m=>m.name===n))S.models.push({id:uid(),name:n})})});
+  <label class="f" style="margin-top:12px">새 제품<input id="md-new" name="+" placeholder="예: 식기세척기 DW-12"></label>${acts()}`,d=>{dlg.close();commit('제품 목록을 저장했어요',()=>{S.models.forEach(m=>{const v=d.get(m.id)?.trim();if(v&&v!==m.name){m.name=v;delete m.ex}});const n=d.get('+').trim();if(n&&!S.models.some(m=>m.name===n))S.models.push({id:uid(),name:n})})});
 }
 
 /* ---------- 동작 ---------- */
-function go(id){const l=by('places',id),r=by('racks',l.rack);U.zone=r.zone;U.rack=r.id;U.flash=id;dlg.close();render();if(matchMedia('(max-width:959px)').matches)scrollTo(0,0);document.querySelector('.box.flash')?.scrollIntoView({block:'center',inline:'center'})}
-function openRack(id){U.rack=id;U.flash=null;render();if(matchMedia('(max-width:959px)').matches)$('#main').scrollIntoView()}
+function go(id){const l=by('places',id),r=by('racks',l.rack);U.zone=r.zone;U.rack=r.id;U.flash=id;U.edit=false;U.sel=null;dlg.close();render();if(phone())scrollTo(0,0);document.querySelector('.box.flash')?.scrollIntoView({block:'nearest',inline:'center'})}
+function openRack(id){const r=by('racks',id);if(!r||!holds(r))return;U.zone=r.zone;U.rack=id;U.flash=null;U.edit=false;U.sel=null;render();if(phone())scrollTo(0,0)}
 function place(carry,shelf,cell){
   const p=by('parts',carry.part),spot={rack:U.rack,shelf,cell};
   const old=carry.place&&by('places',carry.place),dup=S.places.find(l=>l!==old&&l.part===p.id&&l.shelf===shelf&&l.cell===cell);
@@ -280,20 +352,19 @@ function place(carry,shelf,cell){
     else{const l={id:uid(),part:p.id,...spot};S.places.push(l);U.flash=l.id}
   });
 }
-const cur=()=>by('racks',U.edit&&!U.rack?U.sel:U.rack)||by('racks',U.sel);
+const cur=()=>by('racks',U.rack)||by('racks',U.sel);
 const A={
   undo(){if(!undo.length)return;S=JSON.parse(undo.pop());save();render();toast('되돌렸어요')},
   model(d){U.model=d.id;U.un=false;U.rack=null;U.flash=null;jump();render()},
   models:modelForm,zone(d){U.zone=d.id;U.sel=null;U.rack=null;render()},
-  zoom(d){U.zoom=Math.max(1,Math.min(4,U.zoom+d.d*.5));drawMap()},
-  edit(){U.edit=!U.edit;U.sel=U.edit?U.rack:null;render()},
-  nosel(){if(U.sel){U.sel=null;render()}},
-  grow(){commit('공간을 넓혔어요',()=>{const z=S.zones[U.zone];z.w+=24;z.h+=18})},
-  newrack(){rackForm()},editrack(){rackForm(cur())},open(){openRack(U.sel)},close(){U.rack=null;U.flash=null;render()},
-  rot(d){const r=by('racks',U.sel);commit(`${r.name}렉을 돌렸어요`,()=>{r.rot=(r.rot+ +d.d+360)%360;clamp(r)})},
-  len(d){const r=by('racks',U.sel),n=Math.max(12,Math.min(80,r.len+ +d.d));if(n!==r.len)commit(`${r.name}렉 길이를 바꿨어요`,()=>{r.len=n;clamp(r)})},
-  copyrack(){const r=cur();const name=nextName();commit(`${r.name}렉과 같은 모양의 ${name}렉을 만들었어요`,()=>{const q={...r,id:uid(),name,note:'',shelves:r.shelves.map(s=>({id:uid(),cells:s.cells}))};S.racks.push(q);settle(q);U.sel=q.id})},
-  delrack(){const r=cur();dlg.close();const n=S.places.filter(l=>l.rack===r.id).length;commit(`${r.name}렉을 삭제했어요.${n?` 안에 있던 부품은 남겨 뒀어요.`:''}`,()=>{S.racks=S.racks.filter(q=>q!==r);S.places=S.places.filter(l=>l.rack!==r.id)})},
+  zoom(d){U.zoom=Math.max(1,Math.min(5,U.zoom+d.d*.6));drawMap()},
+  edit(){U.edit=!U.edit;U.rack=U.sel=null;render()},sedit(){U.sedit=!U.sedit;render()},group(){U.group=!U.group;drawMap()},zones:zoneForm,rack(d){openRack(d.id)},
+  grow(){commit('공간을 넓혔어요',()=>{const z=by('zones',U.zone);z.w+=24;z.h+=18})},
+  newrack(){rackForm()},newfloor(d){floorForm(null,d.id)},newmark(){markForm()},editrack(){const r=cur();({rack:rackForm,floor:floorForm}[r.kind]||markForm)(r)},open(){openRack(U.sel)},close(){U.rack=null;U.sedit=false;U.flash=null;render()},
+  rot(d){const r=by('racks',U.sel),t=team(r),D=+d.d,a=D*Math.PI/180;commit(t.length>1?`${prefix(r)}줄을 돌렸어요`:`${full(r)}을(를) 돌렸어요`,()=>{const cx=t.reduce((s,q)=>s+q.x,0)/t.length,cy=t.reduce((s,q)=>s+q.y,0)/t.length;for(const q of t){const x=q.x-cx,y=q.y-cy;q.x=cx+x*Math.cos(a)-y*Math.sin(a);q.y=cy+x*Math.sin(a)+y*Math.cos(a);q.rot=(q.rot+D+360)%360}inside(t)})},
+  len(d){size('len',+d.d)},dep(d){size('dep',+d.d)},
+  copyrack(){const r=cur();const name=nextName();commit(`${r.name}렉과 같은 모양의 ${name}렉을 만들었어요`,()=>{const q={...r,id:uid(),name,note:'',models:[],shelves:r.shelves.map(s=>({id:uid(),cells:s.cells}))};S.racks.push(q);settle(q);U.sel=q.id})},
+  delrack(){const r=cur();dlg.close();const n=S.places.filter(l=>l.rack===r.id).length;commit(`${full(r)}을(를) 삭제했어요.${n?` 안에 있던 부품은 남겨 뒀어요.`:''}`,()=>{S.racks.forEach(q=>{if(q.between?.includes(r.id)){q.name=nm(q);q.between=[]}});S.racks=S.racks.filter(q=>q!==r);S.places=S.places.filter(l=>l.rack!==r.id)})},
   addshelf(){const r=by('racks',U.rack);commit(`${r.shelves.length+1}단을 추가했어요`,()=>r.shelves.push({id:uid(),cells:r.shelves.at(-1)?.cells||2}))},
   delshelf(d){const r=by('racks',U.rack),n=S.places.some(l=>l.shelf===d.s);commit(`${shelfNo(r,d.s)}단을 삭제했어요.${n?' 안에 있던 부품은 남겨 뒀어요.':''}`,()=>{r.shelves=r.shelves.filter(s=>s.id!==d.s);S.places=S.places.filter(l=>l.shelf!==d.s)})},
   shift(d){const r=by('racks',U.rack),i=shelfNo(r,d.s)-1,j=i+ +d.d;commit(`${i+1}단을 ${j+1}단으로 옮겼어요`,()=>{[r.shelves[i],r.shelves[j]]=[r.shelves[j],r.shelves[i]]})},
@@ -306,35 +377,39 @@ const A={
   carry(d){const l=by('places',d.id);U.carry={part:l.part,place:l.id};U.edit=false;U.sel=null;dlg.close();render()},
   put(d){U.carry={part:d.id};U.edit=false;U.sel=null;dlg.close();render();if(!U.rack)scrollTo(0,0)},
   drop(){U.carry=null;render()},go(d){go(d.id)},x(){dlg.close()},
-  delmodel(d){const m=by('models',d.id);dlg.close();commit(`${m.name}을(를) 삭제했어요. 부품은 남아 있어요.`,()=>{S.models=S.models.filter(q=>q!==m);S.parts.forEach(p=>p.models=p.models.filter(i=>i!==m.id))})},
-  clear(){commit('모두 비웠어요',()=>{S=blank()})},sample(){commit('예시를 불러왔어요',()=>{S=sample()})},
+  delmodel(d){const m=by('models',d.id);dlg.close();commit(`${m.name}을(를) 삭제했어요. 부품은 남아 있어요.`,()=>{S.models=S.models.filter(q=>q!==m);[...S.parts,...S.racks].forEach(p=>p.models=p.models.filter(i=>i!==m.id))})},
+  delzone(d){const z=by('zones',d.id);dlg.close();commit(`${z.name}을(를) 삭제했어요. 안에 있던 부품은 남겨 뒀어요.`,()=>{const ids=S.racks.filter(r=>r.zone===z.id).map(r=>r.id);S.racks=S.racks.filter(r=>r.zone!==z.id);S.places=S.places.filter(l=>!ids.includes(l.rack));S.zones=S.zones.filter(q=>q!==z)})},
+  noex(){commit('예시를 지웠어요. 렉 배치는 그대로예요.',()=>{const gone=S.models.filter(m=>m.ex).map(m=>m.id);S.parts=S.parts.filter(p=>!p.ex);S.places=S.places.filter(l=>by('parts',l.part));S.models=S.models.filter(m=>!m.ex);[...S.parts,...S.racks].forEach(p=>p.models=p.models.filter(i=>!gone.includes(i)));S.racks=S.racks.filter(r=>!r.ex||S.places.some(l=>l.rack===r.id));S.racks.forEach(r=>delete r.ex)})},
+  sample(){commit('처음 상태로 돌렸어요',()=>{S=sample()})},old(){const o=old();if(o)commit('이전 시안 내용을 불러왔어요',()=>{S=fromOld(o)})},
 };
-function jump(){ // 찾는 부품이 한쪽 장소에만 있으면 그쪽을 보여 줌
-  if(!finding())return;const n=hitCount(),has=z=>S.racks.some(r=>r.zone===z&&n[r.id]);const o=U.zone==='in'?'out':'in';if(!has(U.zone)&&has(o))U.zone=o}
+function size(k,d){const r=by('racks',U.sel),st=r.kind==='mark'?4:1,v=Math.max(3,Math.min(200,r[k]+d*st));if(v!==r[k])commit('크기를 바꿨어요',()=>{r[k]=v;clamp(r)})}
+function inside(t){const z=by('zones',t[0].zone);let a=0,b=0;for(const q of t){const[hx,hy]=half(q);a=Math.max(a,hx-q.x);b=Math.max(b,hy-q.y)}t.forEach(q=>{q.x=r1(q.x+a);q.y=r1(q.y+b)});for(const q of t){const[hx,hy]=half(q);z.w=Math.max(z.w,Math.ceil(q.x+hx));z.h=Math.max(z.h,Math.ceil(q.y+hy))}}
+function jump(){ // 찾는 부품이 지금 장소에 없으면 있는 곳을 보여 줌
+  if(!finding())return;const n=hitCount(),has=z=>S.racks.some(r=>r.zone===z&&n[r.id]);if(!has(U.zone)){const o=S.zones.find(z=>has(z.id));if(o)U.zone=o.id}}
 let mute=0; // 끌기 직후의 click 무시
 document.addEventListener('click',e=>{
   if(Date.now()<mute){e.preventDefault();return}
   const t=e.target.closest('[data-a]');
   if(U.carry&&!t){const c=e.target.closest('.cell');if(c){place(U.carry,c.dataset.s,+c.dataset.c);return}}
   if(t){if(t.disabled)return;A[t.dataset.a]?.(t.dataset);return}
-  const g=e.target.closest('.rack');if(g){if(U.edit){U.sel=g.dataset.r;U.rack=null;render()}else openRack(g.dataset.r)}
+  if(e.target.closest('#map')){const r=near(e);if(U.edit){U.sel=r?.id||null;U.rack=null;render()}else if(r)openRack(r.id)}
 });
 $('#q').addEventListener('input',e=>{U.q=e.target.value;U.un=false;U.rack=null;U.flash=null;jump();render()});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&U.carry&&!dlg.open){A.drop();return}
   const c=e.target.closest?.('.cell'),g=e.target.closest?.('.rack');
   if(e.key==='Enter'||e.key===' '){if(c===e.target&&U.carry){e.preventDefault();place(U.carry,c.dataset.s,+c.dataset.c)}else if(g){e.preventDefault();if(U.edit){U.sel=g.dataset.r;render()}else openRack(g.dataset.r)}return}
-  const v={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key];
-  if(g&&U.edit&&v){e.preventDefault();const id=g.dataset.r,r=by('racks',id);commit(`${r.name}렉을 옮겼어요`,()=>{r.x+=v[0];r.y+=v[1];clamp(r)});document.querySelector(`.rack[data-r="${CSS.escape(id)}"]`)?.focus()}
+  const v={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(g&&U.edit&&v){e.preventDefault();const id=g.dataset.r,r=by('racks',id);commit(`${full(r)}을(를) 옮겼어요`,()=>{r.x+=v[0];r.y+=v[1];clamp(r)});document.querySelector(`.rack[data-r="${CSS.escape(id)}"]`)?.focus()}
 });
 
 /* 렉 끌기·돌리기 */
 let D=null;
-const pt=e=>{const m=$('#map'),b=m.getBoundingClientRect(),z=S.zones[U.zone];return[(e.clientX-b.left)*z.w/b.width,(e.clientY-b.top)*z.h/b.height]};
+const pt=e=>{const m=$('#map'),b=m.getBoundingClientRect(),z=by('zones',U.zone);return[(e.clientX-b.left)*z.w/b.width,(e.clientY-b.top)*z.h/b.height]};
 document.addEventListener('pointerdown',e=>{
-  if(e.button||D)return;
-  const g=e.target.closest('.rack');
-  if(g&&U.edit){const r=by('racks',g.dataset.r),[x,y]=pt(e);D={k:e.target.closest('.turn')?'turn':'move',id:e.pointerId,g,r:{...r},dx:r.x-x,dy:r.y-y,sx:e.clientX,sy:e.clientY,on:false};return}
+  if(e.button||D||Z||!e.isPrimary)return;
+  if(U.edit&&e.target.closest('#map')){const tu=e.target.closest('.turn'),r=tu?by('racks',U.sel):near(e);if(!r||r.kind==='mark'&&U.sel!==r.id)return;
+    const[x,y]=pt(e);D={k:tu?'turn':'move',id:e.pointerId,r:{...r},t:(tu?[r]:team(r)).map(q=>({q,g:document.querySelector(`.rack[data-r="${CSS.escape(q.id)}"]`)})),px:x,py:y,vx:0,vy:0,sx:e.clientX,sy:e.clientY,on:false};return}
   const b=e.target.closest('.box');
   if(b&&!U.carry){D={k:'box',id:e.pointerId,b,sx:e.clientX,sy:e.clientY,on:false,touch:e.pointerType!=='mouse'};if(D.touch)D.tm=setTimeout(()=>{if(D?.k==='box')lift(D.sx,D.sy)},350)}
 });
@@ -345,19 +420,27 @@ document.addEventListener('pointermove',e=>{
   const far=Math.hypot(e.clientX-D.sx,e.clientY-D.sy)>6;
   if(D.k==='box'){if(D.on)follow(e.clientX,e.clientY);else if(far){if(D.touch)end();else lift(e.clientX,e.clientY)}return}
   if(!D.on&&!far)return;D.on=true;const r=D.r,[x,y]=pt(e);
-  if(D.k==='move'){r.x=x+D.dx;r.y=y+D.dy}else r.rot=(Math.round((Math.atan2(y-r.y,x-r.x)*180/Math.PI+90)/15)*15+360)%360;
-  clamp(r);D.g.setAttribute('transform',`translate(${r.x} ${r.y})`);D.g.querySelector('.t').setAttribute('transform',`rotate(${r.rot})`);
+  if(D.k==='move'){let vx=x-D.px,vy=y-D.py;const z=by('zones',U.zone);for(const{q}of D.t){const[hx,hy]=half(q);vx=Math.max(hx-q.x,Math.min(z.w-hx-q.x,vx));vy=Math.max(hy-q.y,Math.min(z.h-hy-q.y,vy))}D.vx=r1(vx);D.vy=r1(vy);D.t.forEach(({q,g})=>g?.setAttribute('transform',`translate(${q.x+D.vx} ${q.y+D.vy})`));return}
+  r.rot=(Math.round((Math.atan2(y-r.y,x-r.x)*180/Math.PI+90)/15)*15+360)%360;D.t[0].g.querySelector('.t').setAttribute('transform',`rotate(${r.rot})`);
 });
 function end(){clearTimeout(D?.tm);D?.gh?.remove();document.querySelector('.cell.over')?.classList.remove('over');D=null}
 document.addEventListener('pointerup',e=>{
   if(!D||e.pointerId!==D.id)return;const d=D;end();if(!d.on)return;mute=Date.now()+80;
   if(d.k==='box'){if(d.cell){const l=by('places',d.b.dataset.l);place({part:l.part,place:l.id},d.cell.dataset.s,+d.cell.dataset.c)}return}
-  commit(`${d.r.name}렉을 ${d.k==='turn'?'돌렸어요':'옮겼어요'}`,()=>{Object.assign(by('racks',d.r.id),{x:d.r.x,y:d.r.y,rot:d.r.rot});U.sel=d.r.id});
+  const many=d.t.length>1;commit(`${many?prefix(d.r)+'줄':full(d.r)}을(를) ${d.k==='turn'?'돌렸어요':'옮겼어요'}`,()=>{U.sel=d.r.id;if(d.k==='turn'){const r=by('racks',d.r.id);r.rot=d.r.rot;clamp(r)}else for(const{q}of d.t){const r=by('racks',q.id);r.x+=d.vx;r.y+=d.vy}});
 });
 document.addEventListener('pointercancel',()=>{if(D){end();render()}});
-document.addEventListener('touchmove',e=>{if(D?.on&&e.cancelable)e.preventDefault()},{passive:false});
+/* 두 손가락 확대 */
+let Z=null;const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+document.addEventListener('touchstart',e=>{if(e.touches.length!==2||U.rack||!e.target.closest('#wrap'))return;if(D){const had=D.on;end();if(had)render()}
+  const w=$('#wrap'),b=w.getBoundingClientRect(),m=$('#map'),cx=(e.touches[0].clientX+e.touches[1].clientX)/2-b.left,cy=(e.touches[0].clientY+e.touches[1].clientY)/2-b.top;
+  Z={d:gap(e.touches),z:U.zoom,cx,cy,fx:(w.scrollLeft+cx)/m.clientWidth,fy:(w.scrollTop+cy)/m.clientHeight}},{passive:true});
+document.addEventListener('touchmove',e=>{
+  if((D&&(D.on||D.k!=='box')||Z)&&e.cancelable)e.preventDefault();
+  if(Z&&e.touches.length===2){U.zoom=Math.max(1,Math.min(5,Z.z*gap(e.touches)/Z.d));const m=$('#map'),w=$('#wrap');m.style.width=U.zoom*100+'%';sizeText();w.scrollLeft=Z.fx*m.clientWidth-Z.cx;w.scrollTop=Z.fy*m.clientHeight-Z.cy}},{passive:false});
+document.addEventListener('touchend',e=>{if(Z&&e.touches.length<2){Z=null;mute=Date.now()+300;drawMap()}});
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.box'))e.preventDefault()});
-addEventListener('resize',sizeText);
+addEventListener('resize',sizeText);document.fonts?.ready.then(sizeText);
 render();
 }
 </script></body></html>
