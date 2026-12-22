@@ -59,6 +59,7 @@ jobs:
   device-test:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -70,10 +71,16 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           SDK=$ANDROID_HOME; T=$SDK/cmdline-tools/latest/bin; IMG="system-images;android-34;google_apis;x86_64"
           yes | $T/sdkmanager --install "$IMG" emulator platform-tools > /dev/null
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
           echo no | $T/avdmanager create avd -n t -k "$IMG" -d pixel_6
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           nohup $SDK/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > emu.log 2>&1 &
-          timeout 400 $SDK/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          for i in $(seq 100); do
+            [ "$($SDK/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
+            kill -0 $! 2>/dev/null || break
+            sleep 3
+          done
+          tail -40 emu.log; exit 1
       - run: python3 parts-app/test-device/smoke.py parts-finder.apk
       - if: always()
         uses: actions/upload-artifact@v4
