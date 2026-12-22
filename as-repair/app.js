@@ -111,7 +111,7 @@ const serverNow = () => Date.now() + (Cloud.status?.skew || 0);
 const kstMs = (date, hm) => Date.parse(`${date}T${hm}:00+09:00`);
 const holidayOn = date => (Cloud.status?.holidays || []).find(x => x.day === date);
 const extraAt = t => (Cloud.status?.extra || []).find(e => Date.parse(e.start_at) <= t && t < Date.parse(e.end_at));
-// 일반 직원이 지금 쓸 수 있는 시간인지 (서버와 같은 규칙)
+// 직원이 지금 쓸 수 있는 시간인지 (서버와 같은 규칙)
 function openForAll(t = serverNow()) {
   if (extraAt(t)) return true;
   const h = hoursOf(), k = kst(t);
@@ -1517,11 +1517,11 @@ function renderMore() {
   setTitle(excel ? '엑셀 · 설정' : '설정');
   const batches = [...state.batches].sort((a, b) => b.importedAt.localeCompare(a.importedAt));
   const fs = Settings.data.fontSize;
-  const myPerms = (Cloud.me?.perms || []).filter(p => PERM_SHORT[p]);
+  const myPerms = (Cloud.me?.perms || []).filter(p => PERM_SHORT[p] && can(p));
   const account = `
       <section class="card">
         <div class="label">내 계정</div>
-        <div class="tech-fixed">${esc(Settings.data.tech) || '-'} <small>${isAdmin ? '관리자' : '기사'}</small></div>
+        <div class="tech-fixed">${esc(Settings.data.tech) || '-'} <small>${ROLE_NAME[Cloud.me?.role] || '기사'}</small></div>
         ${!isAdmin && myPerms.length ? `<div class="perm-badges">${myPerms.map(p => `<span class="badge tone-info">${PERM_SHORT[p]}</span>`).join('')}</div>` : ''}
         <p class="hint">수리 기록의 <b>담당 기사</b>로 자동으로 들어가요.${isAdmin ? '' : ' 이니셜은 관리자가 바꿀 수 있어요.'}</p>
         <p class="hint">앱 사용 시간: <b>${esc(hoursText())}</b> · 휴일 빼고${freePass() ? ' <small>(나는 시간 제한 없음)</small>' : ''}</p>
@@ -1576,7 +1576,7 @@ function renderMore() {
   if (can('hours')) parts.push(`
       <section class="card">
         <div class="label">사용 시간 · 휴일</div>
-        <p class="hint">일반 직원은 <b>${esc(hoursText())}</b>에만 쓸 수 있어요. 휴일 · 다른 시간에 일해야 하면 <b>시간 더 열어주기</b>를 해 주세요.</p>
+        <p class="hint">직원은 <b>${esc(hoursText())}</b>에만 쓸 수 있어요. 휴일 · 다른 시간에 일해야 하면 <b>시간 더 열어주기</b>를 해 주세요.</p>
         <a class="btn btn-ghost btn-lg btn-block" href="#/hours">🕘 사용 시간 관리하기</a>
       </section>`);
   if (can('models')) parts.push(`
@@ -2068,7 +2068,7 @@ async function renderHours() {
     <div class="page">
       <section class="card hours-now ${open ? 'on' : 'off'}">
         <div class="label">지금 (${fmtKst(t)})</div>
-        <p class="hours-state">일반 직원은 지금 <b>${open ? '쓸 수 있어요' : '쓸 수 없어요'}</b></p>
+        <p class="hours-state">직원은 지금 <b>${open ? '쓸 수 있어요' : '쓸 수 없어요'}</b></p>
         <p class="hint">${ex ? `시간을 더 열어 둔 중이에요 · ${esc(range(ex))}${ex.note ? ' · ' + esc(ex.note) : ''}` : hol ? `오늘은 휴일(${esc(hol.name || '휴일')})이에요.` : open ? `기본 사용 시간 안이에요.` : nx ? `다음에 열리는 때: <b>${fmtKst(nx)}</b>` : ''}</p>
       </section>
 
@@ -2111,7 +2111,7 @@ async function renderHours() {
 
       <h2 class="step plain">휴일 · 공휴일</h2>
       <section class="card">
-        <p class="hint">휴일에는 요일과 상관없이 일반 직원이 쓸 수 없어요. 회사 휴무일도 넣을 수 있어요.</p>
+        <p class="hint">휴일에는 요일과 상관없이 직원이 쓸 수 없어요. 회사 휴무일도 넣을 수 있어요.</p>
         <div class="row2">
           <input class="input" type="date" id="hol-day" min="${k.date}">
           <input class="input" id="hol-name" placeholder="이름 (예: 창립기념일)" maxlength="20">
