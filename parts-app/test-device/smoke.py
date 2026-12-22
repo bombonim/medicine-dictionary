@@ -30,6 +30,10 @@ apk = sys.argv[1]
 print(adb('install', '-r', apk).decode())
 adb('shell', 'svc', 'wifi', 'disable'); adb('shell', 'svc', 'data', 'disable')  # 인터넷 없이
 start(); find('부품 위치 찾기', wait=120); shot('1-start')
+from PIL import Image
+im = Image.open('shots/1-start.png').convert('RGB').resize((270, 600)); px = list(im.getdata())
+black = sum(max(c) < 40 for c in px) / len(px); white = sum(min(c) > 250 for c in px) / len(px)
+print(f'검정 {black:.0%} 흰색 {white:.0%}'); assert black < .11 and .3 < white < .9, '색이 깨짐'; print('ok 색')
 tap('부품 추가', exact=True); time.sleep(2)
 adb('shell', 'input', 'text', 'Pump77'); time.sleep(1); adb('shell', 'input', 'keyevent', '4'); time.sleep(1); shot('2-form')
 tap('저장', exact=True); find('Pump77'); shot('3-added')

@@ -81,7 +81,9 @@ jobs:
             sleep 3
           done
           tail -40 emu.log; exit 1
-      - run: python3 parts-app/test-device/smoke.py parts-finder.apk
+      - run: |
+          python3 -m venv v && v/bin/pip -q install pillow
+          v/bin/python parts-app/test-device/smoke.py parts-finder.apk
       - if: always()
         uses: actions/upload-artifact@v4
         with:

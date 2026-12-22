@@ -4,8 +4,10 @@
 <title>부품 위치 찾기</title>
 <meta name="claude:search" content="제품을 고르면 그 부품이 있는 렉과 선반 칸이 주황색으로 켜지는 부품 위치 찾기 앱 시안. 사무실을 기준으로 놓인 렉 배치도에서 렉과 바닥 자리를 추가하고 끌어 옮기고 돌리며, 선반 그림에서 부품을 추가·이동·수정·삭제한다. 흰 바탕에 검정과 주황만 쓴 휴대폰 화면. 다른 이름: 부품 지도, 창고 배치도, 선반 관리, parts locator.">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#131315);--ink:light-dark(#18181b,#f4f4f5);--sub:light-dark(#66666f,#a5a5ae);--line:light-dark(#e4e4e8,#313136);--soft:light-dark(#f4f4f6,#1f1f23);--mid:light-dark(#c4c4cc,#4b4b53);--room:light-dark(#e7e7eb,#2a2a2f);--hit:#ff7a3d;--pale:light-dark(#ffd9c7,#6b3a22);--bad:light-dark(#c22a1c,#ff9a8f)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#fff;--ink:#18181b;--sub:#66666f;--line:#e4e4e8;--soft:#f4f4f6;--mid:#c4c4cc;--room:#e7e7eb;--pale:#ffd9c7;--bad:#c22a1c;--hit:#ff7a3d}
+/* light-dark()는 오래된 안드로이드 WebView에서 안 되므로 쓰지 않음 */
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#131315;--ink:#f4f4f5;--sub:#a5a5ae;--line:#313136;--soft:#1f1f23;--mid:#4b4b53;--room:#2a2a2f;--pale:#6b3a22;--bad:#ff9a8f;}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#131315;--ink:#f4f4f5;--sub:#a5a5ae;--line:#313136;--soft:#1f1f23;--mid:#4b4b53;--room:#2a2a2f;--pale:#6b3a22;--bad:#ff9a8f;}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
