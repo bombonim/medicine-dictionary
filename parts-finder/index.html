@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>부품 위치 찾기</title>
+<meta name="claude:search" content="제품을 고르면 그 부품이 있는 렉과 선반 칸이 노란색으로 켜지는 부품 위치 찾기 앱 시안. 실내·실외 배치도에서 렉을 끌어 옮기고 돌리며, 렉 정면 그림에서 선반과 부품을 추가·이동·수정·삭제한다. 파란 기둥과 주황 가로대의 창고 렉 모양. 다른 이름: 부품 지도, 선반 관리, 창고 배치도, parts locator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1420);--ink:light-dark(#0d1b2e,#edf3fb);--sub:light-dark(#4c5b70,#a7b5c9);--line:light-dark(#cdd6e2,#2c3b50);--soft:light-dark(#f0f4f9,#152132);--blue:light-dark(#0b4ea2,#3f86e0);--head:light-dark(#0b4ea2,#0a3a78);--beam:#f26a1b;--hit:#ffd400;--bad:light-dark(#b3201a,#ff8f87)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-weight:500;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,.rack:focus-visible{outline:3px solid var(--beam);outline-offset:2px}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff}
+button.bad{color:var(--bad)}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+input,select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px}
+h1,h2,h3,p{margin:0}
+header{background:var(--head);color:#fff;padding:14px max(16px,calc((100vw - 1360px)/2))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:24px;line-height:1.1}
+header button{background:transparent;border-color:#ffffff80;color:#fff}
+.find{position:relative;margin-top:12px}
+.find input{background:#fff;color:#0d1b2e;border:0;min-height:50px;font-size:17px}
+.find input::placeholder{color:#5a6a80}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding:3px}
+.chips button{flex:none;border-radius:22px}
+.chips button[aria-pressed=true]{background:var(--hit);border-color:var(--hit);color:#0d1b2e}
+main{max-width:1392px;margin:auto;padding:16px;display:grid;gap:20px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar .gap{flex:1}
+.n{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:11px;background:var(--hit);color:#0d1b2e;font-weight:700;font-size:14px;line-height:22px;text-align:center}
+#wrap{overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--soft);max-height:64vh}
+#map{display:block;user-select:none;-webkit-user-select:none}
+.rack{cursor:pointer}
+.edit .rack{cursor:grab;touch-action:none}
+.rack rect.b{fill:var(--bg);stroke:var(--blue);stroke-width:.7}
+.rack .f{stroke:var(--beam);stroke-width:1.4}
+.rack text{fill:var(--ink);font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.rack.off{opacity:.38}.edit .rack.off{opacity:.7}.rack.off.sel{opacity:1}
+.rack.hit rect.b{fill:var(--hit)}.rack.hit text{fill:#0d1b2e}
+.rack.sel rect.b{stroke:var(--beam);stroke-width:1.3}
+.turn{cursor:grab;touch-action:none}.turn circle{fill:var(--beam)}
+.turn line{stroke:var(--beam);stroke-width:.6}
+.hint{color:var(--sub);font-size:14px;margin-top:8px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:6px}
+.tools b{width:100%}
+.side h2{font-size:22px;line-height:1.2}
+.list{list-style:none;margin:0;padding:0}
+.list li{padding:12px 0;border-top:1px solid var(--line)}
+.name{border:0;background:none;padding:0;min-height:32px;text-align:left;font-weight:700;font-size:17px}
+.name:hover{text-decoration:underline}
+.list small{display:block;color:var(--sub);font-size:14px}
+.locs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.locs button{border-color:var(--blue);text-align:left}
+.empty{padding:28px 16px;background:var(--soft);border-radius:6px;text-align:center}
+.empty button{margin-top:12px}
+.front{overflow-x:auto;margin-top:12px;padding-bottom:4px}
+.frame{border:solid var(--blue);border-width:0 9px;padding-bottom:16px;background:var(--soft)}
+.row{border-bottom:8px solid var(--beam)}
+.lab{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 8px 0;font-weight:700}
+.lab button{min-width:44px;padding:4px 10px}
+.cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(92px,1fr)}
+.cell{min-height:88px;padding:8px 6px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-end;align-items:flex-end}
+.cell+.cell{border-left:2px dashed var(--line)}
+.box{flex:1 1 auto;border:1.5px solid var(--ink);border-radius:3px;padding:6px 8px;font-size:15px;line-height:1.25;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.finding .box{opacity:.45}
+.finding .box.hit,.box.flash{opacity:1;background:var(--hit);color:#0d1b2e;border-color:#0d1b2e;font-weight:700}
+.plus{flex:0 0 44px;border-style:dashed;padding:0;color:var(--sub);font-size:20px}
+.moving .cell{cursor:pointer;outline:2px dashed var(--blue);outline-offset:-4px}
+.moving .cell:hover,.cell.over{background:light-dark(#d8e7fb,#1d3b63)}
+.moving .plus{display:none}.moving .box{pointer-events:none}
+.ghost{position:fixed;z-index:9;pointer-events:none;background:var(--hit);color:#0d1b2e;padding:8px 12px;border-radius:4px;font-weight:700;transform:translate(-50%,-130%)}
+#carry{position:sticky;top:0;z-index:5;background:var(--hit);color:#0d1b2e;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center}
+#carry button{background:#0d1b2e;color:#fff;border:0;flex:none}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);border-radius:6px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:12px}
+#toast button{background:transparent;color:inherit;border-color:currentColor;flex:none}
+dialog{width:min(480px,calc(100vw - 24px));max-height:88vh;overflow:auto;border:0;border-radius:10px;padding:20px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:22px;margin-bottom:14px}
+dialog label.f{display:block;font-weight:500;margin-bottom:14px}
+dialog label.f input,dialog label.f select{margin-top:4px;font-weight:400}
+fieldset{border:0;padding:0;margin:0 0 14px}legend{padding:0;font-weight:500;margin-bottom:4px}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.pick label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:6px}
+.pick input{width:20px;min-height:20px;accent-color:var(--blue)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:8px}
+.line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.line>:first-child{flex:1 1 150px}
+footer{max-width:1392px;margin:auto;padding:8px 16px 88px;color:var(--sub);font-size:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+@media(min-width:960px){main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px}#wrap{max-height:none}.back{display:none}}
+@media(max-width:959px){main.open .left,.tolist{display:none}}
+@media(max-width:600px){.bar{gap:6px}.bar button{padding:6px 10px}.side h2{font-size:20px}}
+</style></head><body>
+<header>
+ <div class="top"><h1>부품 위치 찾기</h1><button data-a="undo" id="undo">되돌리기</button></div>
+ <div class="find"><input id="q" type="search" autocomplete="off" aria-label="부품 또는 제품 검색" placeholder="부품 이름이나 제품으로 찾기"></div>
+ <div class="chips" id="chips"></div>
+</header>
+<div id="carry" hidden></div>
+<main id="main"><section class="left" id="left" aria-label="배치도"></section><section class="side" id="side" aria-label="부품과 선반"></section></main>
+<footer><span>시안이에요. 처음 보이는 렉과 부품은 예시이고, 바꾼 내용은 이 브라우저에만 저장돼요.</span><button data-a="clear">예시 비우고 시작</button><button data-a="sample">예시로 되돌리기</button></footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script>
+{
+const $=s=>document.querySelector(s), KEY='parts-finder-v1';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const ZN={in:'실내',out:'실외'};
+const blank=()=>({zones:{in:{w:120,h:90},out:{w:120,h:90}},racks:[],parts:[],places:[],models:[]});
+function sample(){
+  const s=blank();
+  const m=['세탁기 WM-21','건조기 DR-16','냉장고 RF-80','전자레인지 MO-23'];
+  s.models=m.map((name,i)=>({id:'m'+i,name}));
+  const R=(id,name,zone,x,y,len,rot,cells,note='')=>s.racks.push({id,name,zone,x,y,len,dep:10,rot,note,shelves:cells.map((c,i)=>({id:id+i,cells:c}))});
+  R('a','A','in',24,14,34,0,[2,3,3,2],'입구 왼쪽');R('b','B','in',66,14,34,0,[2,2,3]);R('c','C','in',106,34,40,90,[1,2,2,2,3]);
+  R('d','D','in',34,46,30,0,[3,3]);R('e','E','in',70,52,30,30,[2,2,2],'비스듬히 놓여 있음');R('f','F','in',22,76,30,180,[1,2,2]);
+  R('g','G','out',28,18,40,0,[1,2]);R('h','H','out',88,24,40,345,[2,2,1]);R('i','I','out',40,62,44,90,[1,1,2],'천막 아래');
+  const P=(name,ms,...ls)=>{const id='p'+s.parts.length;s.parts.push({id,name,models:ms.map(i=>'m'+i),note:''});ls.forEach(([r,sh,c],i)=>s.places.push({id:id+'-'+i,part:id,rack:r,shelf:r+sh,cell:c}))};
+  P('배수펌프',[0,1],['a',2,1],['g',0,0]);P('급수밸브',[0],['a',2,0]);P('도어 고무패킹',[0],['h',1,0]);P('세탁기 메인보드',[0],['c',3,1]);P('드럼 벨트',[0,1],['a',1,2]);
+  P('건조 히터',[1],['b',1,0]);P('먼지 필터',[1],['b',2,2]);P('습도 센서',[1],['c',4,0]);
+  P('냉각팬 모터',[2],['d',1,1]);P('컴프레서',[2],['i',0,0],['f',0,0]);P('온도 센서',[2],['c',4,2]);P('냉장고 선반 유리',[2],['g',1,1]);P('도어 손잡이',[2],['e',1,1]);
+  P('마그네트론',[3],['d',0,2]);P('회전 접시',[3],['e',2,0]);P('고압 콘덴서',[3],['d',1,0]);
+  P('전원 코드',[0,1,2,3],['f',2,1]);P('도어 스위치',[0,3]);P('수평 조절 다리',[0,1,2]);
+  return s;
+}
+let S,undo=[];
+try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
+if(!S?.racks)S=sample();
+const U={zone:'in',edit:false,rack:null,sel:null,model:'',q:'',carry:null,zoom:1,un:false,flash:null};
+const by=(k,id)=>S[k].find(x=>x.id===id);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
+let tt;
+function toast(msg,canUndo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${canUndo?'<button data-a="undo">되돌리기</button>':'<span></span>'}`;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
+function commit(msg,fn){undo.push(JSON.stringify(S));if(undo.length>50)undo.shift();fn();const ok=save();render();toast(ok?msg:msg+' (이 브라우저에는 저장되지 않아요)',true)}
+function fixUI(){if(!by('racks',U.rack))U.rack=null;if(!by('racks',U.sel))U.sel=null;if(!by('models',U.model))U.model='';if(U.carry&&(!by('parts',U.carry.part)||U.carry.place&&!by('places',U.carry.place)))U.carry=null}
+
+const mnames=p=>p.models.map(i=>by('models',i)?.name).filter(Boolean);
+const finding=()=>!!(U.model||U.q.trim());
+function match(p){
+  if(U.model&&!p.models.includes(U.model))return false;
+  const hay=[p.name,p.note,...mnames(p)].join(' ').toLowerCase().replace(/\s/g,'');
+  return U.q.toLowerCase().split(/\s+/).every(w=>hay.includes(w));
+}
+const shelfNo=(r,sid)=>r.shelves.findIndex(s=>s.id===sid)+1;
+function where(l,short){const r=by('racks',l.rack);const s=r.shelves.find(s=>s.id===l.shelf);
+  return `${short?'':ZN[r.zone]+' › '}${r.name}렉 › ${shelfNo(r,l.shelf)}단${s.cells>1?` › 왼쪽에서 ${l.cell+1}칸`:''}`}
+const locs=p=>S.places.filter(l=>l.part===p.id);
+const cmp=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
+
+/* ---------- 그리기 ---------- */
+function render(){
+  fixUI();
+  $('#undo').disabled=!undo.length;
+  $('#chips').innerHTML=`<button data-a="model" data-id="" aria-pressed="${!U.model}">전체 제품</button>`+S.models.map(m=>`<button data-a="model" data-id="${esc(m.id)}" aria-pressed="${U.model===m.id}">${esc(m.name)}</button>`).join('')+'<button data-a="models">제품 관리</button>';
+  const c=$('#carry');c.hidden=!U.carry;
+  if(U.carry)c.innerHTML=`<span><b>${esc(by('parts',U.carry.part).name)}</b> 놓을 ${U.rack?'칸을':'렉을'} 누르세요</span><button data-a="drop">취소</button>`;
+  document.body.classList.toggle('moving',!!U.carry);document.body.classList.toggle('finding',finding());document.body.classList.toggle('edit',U.edit);
+  $('#main').classList.toggle('open',!!U.rack);
+  drawMap();U.rack?drawRack():drawList();
+}
+function hitCount(){const n={};for(const l of S.places)if(match(by('parts',l.part)))n[l.rack]=(n[l.rack]||0)+1;return n}
+function drawMap(){
+  const old=$('#wrap'),sc=old?[old.scrollLeft,old.scrollTop]:[0,0];
+  const n=finding()?hitCount():null,z=S.zones[U.zone],rs=S.racks.filter(r=>r.zone===U.zone),sel=U.edit&&by('racks',U.sel);
+  const zoneN=k=>n?S.racks.filter(r=>r.zone===k).reduce((a,r)=>a+(n[r.id]||0),0):0;
+  $('#left').innerHTML=`<div class="bar">${Object.keys(ZN).map(k=>`<button data-a="zone" data-id="${k}" aria-pressed="${U.zone===k}">${ZN[k]}${zoneN(k)?`<span class="n">${zoneN(k)}</span>`:''}</button>`).join('')}<span class="gap"></span>
+  <button data-a="zoom" data-d="-1" aria-label="작게 보기" ${U.zoom<=1?'disabled':''}>−</button><button data-a="zoom" data-d="1" aria-label="크게 보기" ${U.zoom>=4?'disabled':''}>＋</button>
+  <button data-a="edit" aria-pressed="${U.edit}">${U.edit?'편집 끝내기':'배치 편집'}</button></div>
+  ${U.edit?'<div class="bar"><button class="main" data-a="newrack">렉 추가</button><button data-a="grow">공간 넓히기</button></div>':''}
+  <div id="wrap"><svg id="map" viewBox="0 0 ${z.w} ${z.h}" style="width:${U.zoom*100}%">
+  <defs><pattern id="g" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="var(--line)" stroke-width=".25"/></pattern></defs><rect width="100%" height="100%" fill="url(#g)" data-a="nosel"/>
+  ${rs.map(r=>{const h=n?.[r.id]||0;return `<g class="rack ${n?(h?'hit':'off'):''} ${sel===r||U.rack===r.id?'sel':''}" data-r="${esc(r.id)}" tabindex="0" role="button" aria-label="${esc(r.name)}렉${h?`, 찾는 부품 ${h}곳`:''}" transform="translate(${r.x} ${r.y})"><g class="t" transform="rotate(${r.rot})"><rect class="b" x="${-r.len/2}" y="${-r.dep/2}" width="${r.len}" height="${r.dep}" rx="1"/><line class="f" x1="${-r.len/2+.6}" x2="${r.len/2-.6}" y1="${r.dep/2}" y2="${r.dep/2}"/>${sel===r?`<g class="turn"><line y1="${-r.dep/2}" y2="${-r.dep/2-5}"/><circle cy="${-r.dep/2-7}" r="3.4"/></g>`:''}</g><text>${esc(r.name)}${h?` · ${h}`:''}</text></g>`}).join('')}
+  </svg></div>
+  ${rs.length?`<p class="hint">${U.edit?'렉을 끌어서 옮기고, 주황 동그라미를 돌리면 방향이 바뀌어요.':'주황 선이 렉의 앞면이에요. 렉을 누르면 선반이 보여요.'}</p>`:`<div class="empty" style="margin-top:10px">${ZN[U.zone]}에 등록된 렉이 없어요.<br><button class="main" data-a="newrack">첫 렉 추가</button></div>`}
+  ${sel?`<div class="tools"><b>${esc(sel.name)}렉 · ${sel.rot}°</b><button data-a="rot" data-d="-15">왼쪽 15°</button><button data-a="rot" data-d="15">오른쪽 15°</button><button data-a="rot" data-d="90">90° 돌리기</button><button data-a="len" data-d="-4">짧게</button><button data-a="len" data-d="4">길게</button><button data-a="open">선반 보기</button><button data-a="copyrack">복제</button><button data-a="editrack">수정</button><button class="bad" data-a="delrack">삭제</button></div>`:''}`;
+  const w=$('#wrap');w.scrollLeft=sc[0];w.scrollTop=sc[1];sizeText();
+}
+function sizeText(){const m=$('#map');if(m?.clientWidth)m.setAttribute('font-size',15*S.zones[U.zone].w/m.clientWidth)}
+function drawList(){
+  const un=S.parts.filter(p=>!locs(p).length).length,f=finding();
+  let ps=S.parts.filter(match);if(U.un)ps=ps.filter(p=>!locs(p).length);ps.sort(cmp);
+  const title=U.un?'위치를 정할 부품':U.model?by('models',U.model).name:f?'찾은 부품':'전체 부품';
+  $('#side').innerHTML=`<div class="bar"><h2>${esc(title)} ${ps.length}개</h2><span class="gap"></span>${un||U.un?`<button data-a="un" aria-pressed="${U.un}">위치 미정 ${un}</button>`:''}<button class="main" data-a="newpart">부품 추가</button></div>
+  ${ps.length?`<ul class="list">${ps.map(p=>`<li><button class="name" data-a="part" data-id="${esc(p.id)}">${esc(p.name)}</button><small>${esc(mnames(p).join(', ')||'제품 미지정')}${p.note?' · '+esc(p.note):''}</small><div class="locs">${locs(p).map(l=>`<button data-a="go" data-id="${esc(l.id)}">${esc(where(l))}</button>`).join('')||`<button data-a="put" data-id="${esc(p.id)}">위치 정하기</button>`}</div></li>`).join('')}</ul>`
+  :`<div class="empty">${S.parts.length?'맞는 부품이 없어요.':'아직 부품이 없어요. 렉을 만든 뒤 선반 칸의 ＋를 누르면 바로 등록돼요.'}</div>`}`;
+}
+function drawRack(){
+  const r=by('racks',U.rack),f=finding();
+  const sc=$('.front')?.scrollLeft||0;
+  $('#side').innerHTML=`<button class="back" data-a="close">← 배치도로</button>
+  <div class="bar" style="margin-top:8px"><h2>${esc(ZN[r.zone])} ${esc(r.name)}렉</h2><span class="gap"></span><button data-a="edit" aria-pressed="${U.edit}">${U.edit?'편집 끝내기':'선반 편집'}</button><button data-a="editrack">렉 수정</button><button class="tolist" data-a="close">목록</button></div>
+  ${r.note?`<p class="hint">${esc(r.note)}</p>`:''}
+  ${U.edit?'<button class="main" data-a="addshelf">맨 위에 단 추가</button>':''}
+  <div class="front"><div class="frame" style="min-width:${Math.max(1,...r.shelves.map(s=>s.cells))*92+18}px">${r.shelves.map((s,i)=>({s,i})).reverse().map(({s,i})=>`<div class="row"><div class="lab">${i+1}단${U.edit?`<span class="gap" style="flex:1"></span><button data-a="cells" data-s="${esc(s.id)}" data-d="-1" ${s.cells<2?'disabled':''}>칸 −</button><button data-a="cells" data-s="${esc(s.id)}" data-d="1" ${s.cells>7?'disabled':''}>칸 ＋</button><button data-a="shift" data-s="${esc(s.id)}" data-d="1" aria-label="위로" ${i===r.shelves.length-1?'disabled':''}>↑</button><button data-a="shift" data-s="${esc(s.id)}" data-d="-1" aria-label="아래로" ${i?'':'disabled'}>↓</button><button class="bad" data-a="delshelf" data-s="${esc(s.id)}">삭제</button>`:''}</div>
+  <div class="cells">${Array.from({length:s.cells},(_,c)=>`<div class="cell" data-s="${esc(s.id)}" data-c="${c}" ${U.carry?`tabindex="0" role="button" aria-label="${i+1}단 ${c+1}칸에 놓기"`:''}>${S.places.filter(l=>l.rack===r.id&&l.shelf===s.id&&l.cell===c).map(l=>{const p=by('parts',l.part);return `<button class="box ${f&&match(p)?'hit':''} ${U.flash===l.id?'flash':''}" data-a="part" data-id="${esc(p.id)}" data-l="${esc(l.id)}">${esc(p.name)}</button>`}).join('')}<button class="plus" data-a="newpart" data-s="${esc(s.id)}" data-c="${c}" aria-label="${i+1}단 ${c+1}칸에 부품 추가">＋</button></div>`).join('')}</div></div>`).join('')||'<p class="empty">단이 없어요. 선반 편집을 눌러 추가하세요.</p>'}</div></div>
+  <p class="hint">부품을 길게 눌러 끌면 다른 칸으로 옮겨져요. 다른 렉으로 옮기려면 부품을 누르고 이동을 고르세요.</p>`;
+  $('.front').scrollLeft=sc;
+}
+
+/* ---------- 창 ---------- */
+const dlg=$('#dlg');let onSubmit=null;
+function open(html,submit){onSubmit=submit;dlg.innerHTML=`<form>${html}</form>`;if(!dlg.open)dlg.showModal()}
+dlg.addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.target);onSubmit?.(d,e.submitter?.value)});
+dlg.addEventListener('click',e=>{if(e.target===dlg&&!dlg.querySelector('input'))dlg.close()});
+const acts=(x='',ok='저장')=>`<div class="acts">${x}<button type="button" data-a="x">취소</button><button class="main" value="ok">${ok}</button></div>`;
+function nextName(){const u=new Set(S.racks.map(r=>r.name));for(let k=0;;k++)for(let i=0;i<26;i++){const n=String.fromCharCode(65+i)+(k||'');if(!u.has(n))return n}}
+const half=r=>{const a=r.rot*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));return[c*r.len/2+s*r.dep/2,s*r.len/2+c*r.dep/2]};
+function clamp(r){const z=S.zones[r.zone],[hx,hy]=half(r);r.x=Math.round(Math.max(hx,Math.min(z.w-hx,r.x)));r.y=Math.round(Math.max(hy,Math.min(z.h-hy,r.y)))}
+function settle(r){ // 빈 자리 찾기, 없으면 공간을 아래로 넓힘
+  const z=S.zones[r.zone],[hx,hy]=half(r),o=S.racks.filter(q=>q!==r&&q.zone===r.zone).map(q=>[q.x,q.y,...half(q)]);
+  for(;;z.h+=20)for(let y=hy+3;y<=z.h-hy;y+=4)for(let x=hx+3;x<=z.w-hx;x+=4)if(o.every(q=>Math.abs(q[0]-x)>=q[2]+hx+2||Math.abs(q[1]-y)>=q[3]+hy+2)){r.x=Math.round(x);r.y=Math.round(y);return}
+}
+function rackForm(r){
+  open(`<h2>${r?'렉 수정':'렉 추가'}</h2><label class="f">렉 이름<input id="rk-name" name="name" required maxlength="12" value="${esc(r?r.name:nextName())}"></label>
+  <label class="f">장소<select id="rk-zone" name="zone">${Object.keys(ZN).map(k=>`<option value="${k}" ${(r?r.zone:U.zone)===k?'selected':''}>${ZN[k]}</option>`).join('')}</select></label>
+  ${r?'':`<div class="two"><label class="f">몇 단<input id="rk-n" name="n" type="number" min="1" max="12" value="4" required></label><label class="f">단마다 몇 칸<input id="rk-c" name="c" type="number" min="1" max="8" value="2" required></label></div><p class="hint" style="margin:0 0 14px">단마다 칸 수가 달라도 괜찮아요. 만든 뒤 선반 편집에서 바꿀 수 있어요.</p>`}
+  <label class="f">메모<input id="rk-note" name="note" value="${esc(r?.note)}" placeholder="예: 입구 왼쪽, 천막 아래"></label>${acts(r?'<button type="button" class="bad" data-a="delrack">렉 삭제</button>':'')}`,d=>{
+    const name=d.get('name').trim().replace(/\s*렉$/,'');if(!name)return;
+    if(S.racks.some(q=>q!==r&&q.name===name)){toastIn('같은 이름의 렉이 있어요. 다른 이름을 써 주세요.');return}
+    dlg.close();const zone=d.get('zone'),note=d.get('note').trim();
+    commit(`${name}렉을 ${r?'수정했어요':'추가했어요'}`,()=>{
+      if(r){const moved=r.zone!==zone;Object.assign(r,{name,zone,note});if(moved)settle(r)}
+      else{const q={id:uid(),name,zone,note,x:0,y:0,len:30,dep:10,rot:0,shelves:Array.from({length:+d.get('n')},()=>({id:uid(),cells:+d.get('c')}))};S.racks.push(q);settle(q);if(U.edit)U.sel=q.id;U.rack=U.edit?null:q.id}
+      U.zone=zone;
+    })});
+}
+function toastIn(m){let p=dlg.querySelector('.err');if(!p){p=document.createElement('p');p.className='err';p.style.color='var(--bad)';p.setAttribute('role','alert');dlg.querySelector('.acts').before(p)}p.textContent=m}
+function partForm(p,spot){
+  const on=p?p.models:U.model?[U.model]:[];
+  open(`<h2>${p?'부품 수정':'부품 추가'}</h2>${spot?`<p class="hint" style="margin:-8px 0 12px">${esc(where(spot))}</p>`:''}
+  <label class="f">부품 이름<input id="pt-name" name="name" required autocomplete="off" list="pt-names" value="${esc(p?.name)}"><datalist id="pt-names">${p?'':S.parts.map(q=>`<option value="${esc(q.name)}">`).join('')}</datalist></label>
+  <fieldset><legend>어느 제품에 쓰나요? (여러 개 가능)</legend><div class="pick">${S.models.map(m=>`<label><input type="checkbox" name="m" value="${esc(m.id)}" ${on.includes(m.id)?'checked':''}>${esc(m.name)}</label>`).join('')}</div><input id="pt-new" name="nm" aria-label="새 제품 이름" placeholder="목록에 없으면 새 제품 이름"></fieldset>
+  <label class="f">메모<input id="pt-note" name="note" value="${esc(p?.note)}" placeholder="예: 파란 상자 안"></label>
+  ${acts(spot?'<button value="more">저장하고 하나 더</button>':'')}`,(d,how)=>{
+    const name=d.get('name').trim();if(!name)return;
+    const same=S.parts.find(q=>q!==p&&q.name===name);
+    if(same&&(p||!spot)){toastIn('같은 이름의 부품이 이미 있어요.');return}
+    dlg.close();
+    commit(same?`${name} 위치를 추가했어요`:p?`${name}을(를) 수정했어요`:`${name}을(를) 추가했어요`,()=>{
+      let ms=d.getAll('m');const nm=d.get('nm').trim();
+      if(nm){let m=S.models.find(m=>m.name===nm);if(!m)S.models.push(m={id:uid(),name:nm});ms.push(m.id)}
+      const note=d.get('note').trim();let q=p||same;
+      if(!q)S.parts.push(q={id:uid(),name,models:[],note});
+      if(same){ms=[...same.models,...ms]}
+      q.models=[...new Set(ms)];q.name=name;if(note||p)q.note=note;
+      if(spot&&!S.places.some(l=>l.part===q.id&&l.shelf===spot.shelf&&l.cell===spot.cell))S.places.push({...spot,id:uid(),part:q.id});
+    });
+    if(how==='more')partForm(null,spot);
+  });
+  if(!p)$('#pt-name').focus();
+}
+function partCard(id){
+  const p=by('parts',id),ls=locs(p);
+  open(`<h2>${esc(p.name)}</h2><p class="hint" style="margin:-8px 0 14px">${esc(mnames(p).join(', ')||'제품 미지정')}${p.note?' · '+esc(p.note):''}</p>
+  ${ls.map(l=>`<div class="line"><b>${esc(where(l))}</b><button type="button" class="main" data-a="carry" data-id="${esc(l.id)}">이동</button><button type="button" data-a="go" data-id="${esc(l.id)}">보기</button><button type="button" data-a="take" data-id="${esc(l.id)}">빼기</button></div>`).join('')||'<p>아직 위치가 없어요.</p>'}
+  <div class="acts" style="margin-top:16px"><button type="button" class="bad" data-a="delpart" data-id="${esc(id)}">부품 삭제</button><button type="button" data-a="editpart" data-id="${esc(id)}">수정</button><button type="button" data-a="put" data-id="${esc(id)}">${ls.length?'다른 위치도 추가':'위치 정하기'}</button><button type="button" data-a="x">닫기</button></div>`);
+}
+function modelForm(){
+  open(`<h2>제품 관리</h2>${S.models.map(m=>`<div class="line"><input id="md-${esc(m.id)}" name="${esc(m.id)}" aria-label="제품 이름" required value="${esc(m.name)}"><small>부품 ${S.parts.filter(p=>p.models.includes(m.id)).length}개</small><button type="button" class="bad" data-a="delmodel" data-id="${esc(m.id)}">삭제</button></div>`).join('')}
+  <label class="f" style="margin-top:12px">새 제품<input id="md-new" name="+" placeholder="예: 식기세척기 DW-12"></label>${acts()}`,d=>{dlg.close();commit('제품 목록을 저장했어요',()=>{S.models.forEach(m=>{m.name=d.get(m.id)?.trim()||m.name});const n=d.get('+').trim();if(n&&!S.models.some(m=>m.name===n))S.models.push({id:uid(),name:n})})});
+}
+
+/* ---------- 동작 ---------- */
+function go(id){const l=by('places',id),r=by('racks',l.rack);U.zone=r.zone;U.rack=r.id;U.flash=id;dlg.close();render();if(matchMedia('(max-width:959px)').matches)scrollTo(0,0);document.querySelector('.box.flash')?.scrollIntoView({block:'center',inline:'center'})}
+function openRack(id){U.rack=id;U.flash=null;render();if(matchMedia('(max-width:959px)').matches)$('#main').scrollIntoView()}
+function place(carry,shelf,cell){
+  const p=by('parts',carry.part),spot={rack:U.rack,shelf,cell};
+  const old=carry.place&&by('places',carry.place),dup=S.places.find(l=>l!==old&&l.part===p.id&&l.shelf===shelf&&l.cell===cell);
+  U.carry=null;
+  if(old&&old.shelf===shelf&&old.cell===cell){render();return}
+  commit(`${p.name} → ${where(spot)}`,()=>{
+    if(dup){if(old)S.places=S.places.filter(l=>l!==old);U.flash=dup.id}
+    else if(old){Object.assign(old,spot);U.flash=old.id}
+    else{const l={id:uid(),part:p.id,...spot};S.places.push(l);U.flash=l.id}
+  });
+}
+const cur=()=>by('racks',U.edit&&!U.rack?U.sel:U.rack)||by('racks',U.sel);
+const A={
+  undo(){if(!undo.length)return;S=JSON.parse(undo.pop());save();render();toast('되돌렸어요')},
+  model(d){U.model=d.id;U.un=false;U.rack=null;U.flash=null;jump();render()},
+  models:modelForm,zone(d){U.zone=d.id;U.sel=null;U.rack=null;render()},
+  zoom(d){U.zoom=Math.max(1,Math.min(4,U.zoom+d.d*.5));drawMap()},
+  edit(){U.edit=!U.edit;U.sel=U.edit?U.rack:null;render()},
+  nosel(){if(U.sel){U.sel=null;render()}},
+  grow(){commit('공간을 넓혔어요',()=>{const z=S.zones[U.zone];z.w+=24;z.h+=18})},
+  newrack(){rackForm()},editrack(){rackForm(cur())},open(){openRack(U.sel)},close(){U.rack=null;U.flash=null;render()},
+  rot(d){const r=by('racks',U.sel);commit(`${r.name}렉을 돌렸어요`,()=>{r.rot=(r.rot+ +d.d+360)%360;clamp(r)})},
+  len(d){const r=by('racks',U.sel),n=Math.max(12,Math.min(80,r.len+ +d.d));if(n!==r.len)commit(`${r.name}렉 길이를 바꿨어요`,()=>{r.len=n;clamp(r)})},
+  copyrack(){const r=cur();const name=nextName();commit(`${r.name}렉과 같은 모양의 ${name}렉을 만들었어요`,()=>{const q={...r,id:uid(),name,note:'',shelves:r.shelves.map(s=>({id:uid(),cells:s.cells}))};S.racks.push(q);settle(q);U.sel=q.id})},
+  delrack(){const r=cur();dlg.close();const n=S.places.filter(l=>l.rack===r.id).length;commit(`${r.name}렉을 삭제했어요.${n?` 안에 있던 부품은 남겨 뒀어요.`:''}`,()=>{S.racks=S.racks.filter(q=>q!==r);S.places=S.places.filter(l=>l.rack!==r.id)})},
+  addshelf(){const r=by('racks',U.rack);commit(`${r.shelves.length+1}단을 추가했어요`,()=>r.shelves.push({id:uid(),cells:r.shelves.at(-1)?.cells||2}))},
+  delshelf(d){const r=by('racks',U.rack),n=S.places.some(l=>l.shelf===d.s);commit(`${shelfNo(r,d.s)}단을 삭제했어요.${n?' 안에 있던 부품은 남겨 뒀어요.':''}`,()=>{r.shelves=r.shelves.filter(s=>s.id!==d.s);S.places=S.places.filter(l=>l.shelf!==d.s)})},
+  shift(d){const r=by('racks',U.rack),i=shelfNo(r,d.s)-1,j=i+ +d.d;commit(`${i+1}단을 ${j+1}단으로 옮겼어요`,()=>{[r.shelves[i],r.shelves[j]]=[r.shelves[j],r.shelves[i]]})},
+  cells(d){const s=by('racks',U.rack).shelves.find(s=>s.id===d.s);commit('칸 수를 바꿨어요',()=>{s.cells+= +d.d;const seen=new Set();S.places=S.places.filter(l=>{if(l.shelf!==s.id)return true;l.cell=Math.min(l.cell,s.cells-1);const k=l.part+'/'+l.cell;return !seen.has(k)&&!!seen.add(k)})})},
+  un(){U.un=!U.un;render()},
+  newpart(d){partForm(null,d.s?{rack:U.rack,shelf:d.s,cell:+d.c}:null)},
+  part(d){partCard(d.id)},editpart(d){partForm(by('parts',d.id))},
+  delpart(d){const p=by('parts',d.id);dlg.close();commit(`${p.name}을(를) 삭제했어요`,()=>{S.parts=S.parts.filter(q=>q!==p);S.places=S.places.filter(l=>l.part!==p.id)})},
+  take(d){const l=by('places',d.id);dlg.close();commit(`${by('parts',l.part).name}을(를) 이 위치에서 뺐어요`,()=>{S.places=S.places.filter(q=>q!==l)})},
+  carry(d){const l=by('places',d.id);U.carry={part:l.part,place:l.id};U.edit=false;U.sel=null;dlg.close();render()},
+  put(d){U.carry={part:d.id};U.edit=false;U.sel=null;dlg.close();render();if(!U.rack)scrollTo(0,0)},
+  drop(){U.carry=null;render()},go(d){go(d.id)},x(){dlg.close()},
+  delmodel(d){const m=by('models',d.id);dlg.close();commit(`${m.name}을(를) 삭제했어요. 부품은 남아 있어요.`,()=>{S.models=S.models.filter(q=>q!==m);S.parts.forEach(p=>p.models=p.models.filter(i=>i!==m.id))})},
+  clear(){commit('모두 비웠어요',()=>{S=blank()})},sample(){commit('예시를 불러왔어요',()=>{S=sample()})},
+};
+function jump(){ // 찾는 부품이 한쪽 장소에만 있으면 그쪽을 보여 줌
+  if(!finding())return;const n=hitCount(),has=z=>S.racks.some(r=>r.zone===z&&n[r.id]);const o=U.zone==='in'?'out':'in';if(!has(U.zone)&&has(o))U.zone=o}
+let mute=0; // 끌기 직후의 click 무시
+document.addEventListener('click',e=>{
+  if(Date.now()<mute){e.preventDefault();return}
+  const t=e.target.closest('[data-a]');
+  if(U.carry&&!t){const c=e.target.closest('.cell');if(c){place(U.carry,c.dataset.s,+c.dataset.c);return}}
+  if(t){if(t.disabled)return;A[t.dataset.a]?.(t.dataset);return}
+  const g=e.target.closest('.rack');if(g){if(U.edit){U.sel=g.dataset.r;U.rack=null;render()}else openRack(g.dataset.r)}
+});
+$('#q').addEventListener('input',e=>{U.q=e.target.value;U.un=false;U.rack=null;U.flash=null;jump();render()});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&U.carry&&!dlg.open){A.drop();return}
+  const c=e.target.closest?.('.cell'),g=e.target.closest?.('.rack');
+  if(e.key==='Enter'||e.key===' '){if(c===e.target&&U.carry){e.preventDefault();place(U.carry,c.dataset.s,+c.dataset.c)}else if(g){e.preventDefault();if(U.edit){U.sel=g.dataset.r;render()}else openRack(g.dataset.r)}return}
+  const v={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key];
+  if(g&&U.edit&&v){e.preventDefault();const id=g.dataset.r,r=by('racks',id);commit(`${r.name}렉을 옮겼어요`,()=>{r.x+=v[0];r.y+=v[1];clamp(r)});document.querySelector(`.rack[data-r="${CSS.escape(id)}"]`)?.focus()}
+});
+
+/* 렉 끌기·돌리기 */
+let D=null;
+const pt=e=>{const m=$('#map'),b=m.getBoundingClientRect(),z=S.zones[U.zone];return[(e.clientX-b.left)*z.w/b.width,(e.clientY-b.top)*z.h/b.height]};
+document.addEventListener('pointerdown',e=>{
+  if(e.button||D)return;
+  const g=e.target.closest('.rack');
+  if(g&&U.edit){const r=by('racks',g.dataset.r),[x,y]=pt(e);D={k:e.target.closest('.turn')?'turn':'move',id:e.pointerId,g,r:{...r},dx:r.x-x,dy:r.y-y,sx:e.clientX,sy:e.clientY,on:false};return}
+  const b=e.target.closest('.box');
+  if(b&&!U.carry){D={k:'box',id:e.pointerId,b,sx:e.clientX,sy:e.clientY,on:false,touch:e.pointerType!=='mouse'};if(D.touch)D.tm=setTimeout(()=>{if(D?.k==='box')lift(D.sx,D.sy)},350)}
+});
+function lift(x,y){D.on=true;D.gh=document.createElement('div');D.gh.className='ghost';D.gh.textContent=D.b.textContent;document.body.append(D.gh);follow(x,y)}
+function follow(x,y){D.gh.style.left=x+'px';D.gh.style.top=y+'px';document.querySelector('.cell.over')?.classList.remove('over');D.cell=document.elementFromPoint(x,y)?.closest('.cell');D.cell?.classList.add('over')}
+document.addEventListener('pointermove',e=>{
+  if(!D||e.pointerId!==D.id)return;
+  const far=Math.hypot(e.clientX-D.sx,e.clientY-D.sy)>6;
+  if(D.k==='box'){if(D.on)follow(e.clientX,e.clientY);else if(far){if(D.touch)end();else lift(e.clientX,e.clientY)}return}
+  if(!D.on&&!far)return;D.on=true;const r=D.r,[x,y]=pt(e);
+  if(D.k==='move'){r.x=x+D.dx;r.y=y+D.dy}else r.rot=(Math.round((Math.atan2(y-r.y,x-r.x)*180/Math.PI+90)/15)*15+360)%360;
+  clamp(r);D.g.setAttribute('transform',`translate(${r.x} ${r.y})`);D.g.querySelector('.t').setAttribute('transform',`rotate(${r.rot})`);
+});
+function end(){clearTimeout(D?.tm);D?.gh?.remove();document.querySelector('.cell.over')?.classList.remove('over');D=null}
+document.addEventListener('pointerup',e=>{
+  if(!D||e.pointerId!==D.id)return;const d=D;end();if(!d.on)return;mute=Date.now()+80;
+  if(d.k==='box'){if(d.cell){const l=by('places',d.b.dataset.l);place({part:l.part,place:l.id},d.cell.dataset.s,+d.cell.dataset.c)}return}
+  commit(`${d.r.name}렉을 ${d.k==='turn'?'돌렸어요':'옮겼어요'}`,()=>{Object.assign(by('racks',d.r.id),{x:d.r.x,y:d.r.y,rot:d.r.rot});U.sel=d.r.id});
+});
+document.addEventListener('pointercancel',()=>{if(D){end();render()}});
+document.addEventListener('touchmove',e=>{if(D?.on&&e.cancelable)e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.box'))e.preventDefault()});
+addEventListener('resize',sizeText);
+render();
+}
+</script></body></html>
