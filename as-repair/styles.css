@@ -607,3 +607,12 @@ body.closed { overflow: hidden; }
 .group-title.stale { color: var(--warn); }
 .group-title .stale-note { display: block; font-size: .9rem; font-weight: 700; color: var(--warn); margin-top: .15rem; }
 .group-title.urgent-title { color: var(--bad); }
+/* 권한: 잠긴 칸 · 권한 고르기 창 */
+.perm-fs { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+.perm-lock-note { margin: 0 0 .3rem; }
+fieldset.perm-fs[disabled] .card { opacity: .6; }
+.role-seg { margin: .4rem 0 .2rem; }
+.perm-group { font-weight: 800; color: var(--ink-2); margin: .6rem 0 .1rem; font-size: .9rem; }
+.perm-list .tech-no { display: none !important; }
+.perm-list .locked { opacity: .5; }
+.perm-list .locked .tech-no { display: block !important; color: var(--bad) !important; }

@@ -73,8 +73,13 @@ const Settings = {
 };
 
 // ───────── 권한 ─────────
-// 관리자는 전부, 기사는 관리자가 골라 준 것만
+// 관리자는 전부. 기사 · 기사 외 직원은 관리자가 골라 준 것만 (기사는 해피콜 · 입금 확인 불가)
 const PERMS = [
+  ['intake', '입고 정보 입력', '시리얼 · 제조년월 · 부속품, 한 건 직접 입력', 'work'],
+  ['repair', '수리 기록 작성', '점검 결과 · 교체 부품 · 사진', 'work'],
+  ['happy', '해피콜', '수리비 무상/유상 고르기 · 해피콜 완료', 'work'],
+  ['pay', '유상 입금 확인', '출고 탭에서 입금 확인 버튼을 누름', 'work'],
+  ['ship', '출고 완료', '포장한 뒤 출고 완료 버튼을 누름', 'work'],
   ['import', '엑셀 입고리스트 불러오기', '물류팀 엑셀로 제품 목록 올리기'],
   ['export', '엑셀 내보내기 · 내역서 모아 받기', '수리 결과 엑셀 · PDF'],
   ['delete', '제품 · 묶음 지우기', '잘못 들어온 제품을 목록에서 지움'],
@@ -83,10 +88,14 @@ const PERMS = [
   ['backup', '백업 만들기 · 불러오기', ''],
   ['hours', '사용 시간 · 휴일 관리', '시간 더 열어주기 · 휴일 넣기'],
   ['anytime', '시간 제한 없이 사용', '주말 · 밤에도 앱을 씀'],
-  ['pay', '유상 입금 확인', '출고 탭에서 입금 확인 버튼을 누름'],
 ];
-const PERM_SHORT = { import: '입고 엑셀', export: '내보내기', delete: '지우기', models: '모델 관리', team: '실적 비교', backup: '백업', hours: '사용 시간', anytime: '시간 제한 없음', pay: '입금 확인' };
-const can = p => Cloud.me?.role === 'admin' || (Cloud.me?.perms || []).includes(p);
+const PERM_SHORT = { import: '입고 엑셀', export: '내보내기', delete: '지우기', models: '모델 관리', team: '실적 비교', backup: '백업', hours: '사용 시간', anytime: '시간 제한 없음', pay: '입금 확인',
+  intake: '입고 입력', repair: '수리 기록', happy: '해피콜', ship: '출고' };
+const ROLE_NAME = { admin: '관리자', tech: '기사', staff: '기사 외 직원' };
+const TECH_NO = ['happy', 'pay'];                    // 기사는 받을 수 없는 권한
+const ROLE_DEFAULT = { tech: ['intake', 'repair', 'ship'], staff: [] };   // 직원 추가할 때 미리 체크
+const can = p => Cloud.me?.role === 'admin'
+  || (!(Cloud.me?.role === 'tech' && TECH_NO.includes(p)) && (Cloud.me?.perms || []).includes(p));
 
 // ───────── 사용 시간 (한국 시간 기준) ─────────
 const DAY_KO = ['', '월', '화', '수', '목', '금', '토', '일'];
@@ -205,7 +214,7 @@ function blankItem(fields) {
     memo: '', tech: '', repairDate: '', photos: [],
     status: 'wait', createdAt: now, updatedAt: now, doneAt: '',
     happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '',
-    shipped: false, shipDate: '', shippedAt: '',
+    shipped: false, shipDate: '', shippedAt: '', shippedBy: '',
     ...fields,
   };
 }
@@ -389,7 +398,7 @@ async function route() {
   if (!Cloud.me) return renderLogin();
   try {
     // 엑셀 · 설정의 관리 화면은 주소로 직접 들어와도 권한이 있어야 함
-    const need = { models: 'models', model: 'models', print: 'export', import: 'import', hours: 'hours' }[page];
+    const need = { models: 'models', model: 'models', print: 'export', import: 'import', hours: 'hours', add: 'intake', edit: 'intake' }[page];
     if (need && !can(need)) { toast('권한이 없어요. 관리자에게 부탁해 주세요.', 'bad'); return go('#/more'); }
     switch (page) {
       case 'done': return await renderList('done');
@@ -536,7 +545,7 @@ function renderList(kind) {
         <div class="welcome-icon">📋</div>
         <h2>아직 들어온 제품이 없어요</h2>
         <p>${can('import') ? '<b>엑셀 · 설정</b> 탭에서 물류팀 엑셀을 불러오면<br>제품 목록이 여기에 나와요.' : '관리자가 입고리스트를 올리면<br>제품 목록이 여기에 나와요.'}</p>
-        <button class="btn btn-ghost btn-xl" data-act="add">한 건 직접 입력하기</button>
+        ${can('intake') ? `<button class="btn btn-ghost btn-xl" data-act="add">한 건 직접 입력하기</button>` : ''}
         ${Settings.data.admin ? `<button class="btn btn-link" data-act="sample">연습용 예시로 먼저 해보기</button>` : ''}
       </div>`;
     return;
@@ -564,7 +573,7 @@ function renderList(kind) {
     </div>
     ${kind === 'in' ? `<p class="hint tab-hint">시리얼 · 제조년월 · 함께 들어온 부속품을 다 넣으면 <b>수리 대기</b>로 넘어가요.</p>` : ''}
     <div id="cards" class="cards"></div>
-    ${kind === 'in' ? `<div class="list-foot"><button class="btn btn-ghost" data-act="add">＋ 한 건 직접 입력</button></div>` : ''}`;
+    ${kind === 'in' && can('intake') ? `<div class="list-foot"><button class="btn btn-ghost" data-act="add">＋ 한 건 직접 입력</button></div>` : ''}`;
   const q = $('#q');
   q.addEventListener('input', () => { state.query = q.value; $('[data-act=clear-q]').hidden = !q.value; renderCards(kind); });
   const bs = $('#batch-sel');
@@ -685,6 +694,10 @@ async function flush() {
 function renderItem(id) {
   const found = state.items.find(x => x.id === id);
   if (!found) { toast('제품을 찾을 수 없어요'); return go('#/in'); }
+  if (!can('intake') && !can('repair')) {
+    toast('입고 정보 입력 · 수리 기록 권한이 없어요', 'bad');
+    return go(found.status === 'done' ? `#/report/${found.id}` : '#/' + tabOf(found));
+  }
   cur = normItem(JSON.parse(JSON.stringify(found)));
   const wasDone = cur.status === 'done' || cur.status === 'hold';
   if (!cur.tech) cur.tech = Settings.data.tech;  // 처음 등록한 내 이니셜로 고정
@@ -704,7 +717,7 @@ function renderItem(id) {
             <div class="cust-name">${esc(cur.name) || '이름 없음'}</div>
             ${cur.phone4 ? `<div class="cust-phone">☎ 연락처 <b>${esc(cur.phone4)}</b></div>` : ''}
           </div>
-          <a class="btn btn-small btn-ghost" href="#/edit/${cur.id}">접수 정보 고치기</a>
+          ${can('intake') ? `<a class="btn btn-small btn-ghost" href="#/edit/${cur.id}">접수 정보 고치기</a>` : ''}
         </div>
         <dl class="kv">
           <dt>모델명</dt><dd class="strong">${esc(cur.model) || '-'}</dd>
@@ -715,6 +728,8 @@ function renderItem(id) {
       </section>
 
       <h2 class="step"><span>1</span>제품 정보</h2>
+      ${can('intake') ? '' : '<p class="hint perm-lock-note">🔒 입고 정보 입력 권한이 없어서 볼 수만 있어요.</p>'}
+      <fieldset class="perm-fs" ${can('intake') ? '' : 'disabled'}>
       <section class="card" id="sec-serial">
         <label class="label" for="f-serial">시리얼 번호 <em class="req">필수</em></label>
         <input id="f-serial" class="input input-serial input-mfg" data-field="serial" value="${esc(cur.serial)}" maxlength="4"
@@ -735,8 +750,11 @@ function renderItem(id) {
         <div class="chips" id="chips-acc"></div>
         <label class="check"><input type="checkbox" id="f-noacc" ${cur.noAcc ? 'checked' : ''}><span>부속품 없이 제품만 들어왔어요</span></label>
       </section>
+      </fieldset>
 
       <h2 class="step"><span>2</span>점검 결과</h2>
+      ${can('repair') ? '' : '<p class="hint perm-lock-note">🔒 수리 기록 작성 권한이 없어서 볼 수만 있어요.</p>'}
+      <fieldset class="perm-fs" ${can('repair') ? '' : 'disabled'}>
       <section class="card" id="sec-result">
         <div class="label">처리 결과 <em class="req">필수</em></div>
         <div class="results" id="results"></div>
@@ -785,11 +803,13 @@ function renderItem(id) {
           <input id="f-date" class="input" type="date" data-field="repairDate" value="${esc(cur.repairDate || today())}">
         </div>
       </section>
+      </fieldset>
 
       ${can('delete') ? `<button class="btn btn-ghost btn-block danger-text" data-act="delete-item">이 제품 목록에서 지우기</button>` : ''}
     </div>
     <div class="bottom-bar">
-      <button class="btn btn-primary btn-xl btn-block" data-act="complete">${wasDone ? '고친 내용 저장하기' : '작성 완료'}</button>
+      ${can('repair') ? `<button class="btn btn-primary btn-xl btn-block" data-act="complete">${wasDone ? '고친 내용 저장하기' : '작성 완료'}</button>`
+        : `<button class="btn btn-primary btn-xl btn-block" data-act="intake-save">입고 정보 저장하고 목록으로<small>쓴 내용은 자동으로 저장돼요</small></button>`}
     </div>`;
   document.body.classList.add('with-bottom-bar');
   const prevLeave = leaveHook;
@@ -998,6 +1018,7 @@ function missingFields(it) {
 }
 
 async function complete() {
+  if (!can('repair')) return toast('수리 기록 작성 권한이 없어요', 'bad');
   const miss = missingFields(cur);
   if (miss.length) {
     const goFirst = await ask(`아직 안 쓴 칸이 있어요`, {
@@ -1016,7 +1037,7 @@ async function complete() {
     if (cur.paid && !can('pay')) return tell('바꿀 수 없어요', '입금 확인이 끝난 제품이에요.<br>입금 확인 권한이 있는 사람에게 부탁해 주세요.');
     const done = [cur.happyCall && '해피콜', cur.paid && '입금 확인', cur.shipped && '출고'].filter(Boolean).join(' · ');
     if (!await ask('부품 대기로 바꿀까요?', { ok: '네, 바꾸기', danger: true, sub: `이미 <b>${done}</b>까지 끝난 제품이에요.<br>바꾸면 이 기록이 지워지고 <b>수리 대기</b>로 돌아가요.<br>부품을 받아 다시 수리 완료하면 해피콜부터 다시 해요.` })) return;
-    Object.assign(cur, { happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '', shipped: false, shipDate: '', shippedAt: '' });
+    Object.assign(cur, { happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '', shipped: false, shipDate: '', shippedAt: '', shippedBy: '' });
   }
   cur.status = nextStatus;
   cur.repairDate = cur.repairDate || today();
@@ -1090,7 +1111,8 @@ async function renderReport(id, isNew) {
       ${unfinished ? `<div class="banner warn">아직 <b>작성 완료</b>를 누르지 않은 기록이에요.</div>` : ''}
       ${it.status === 'done' && !it.shipped ? (it.happyCall
           ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}${it.costType ? ` · 수리비 <b>${costName(it)}</b>` : ''}<br><small>${needsPay(it) ? '입금이 확인되면 출고할 수 있어요. 출고 탭 <b>입금 대기</b>에 있어요.' : '출고 탭으로 넘어갔어요.'}</small></div>
-             ${it.paid && !can('pay') ? '' : `<button class="btn btn-ghost btn-block" data-act="happy-undo" data-id="${it.id}">해피콜 완료 취소</button>`}`
+             ${!can('happy') || (it.paid && !can('pay')) ? '' : `<button class="btn btn-ghost btn-block" data-act="happy-undo" data-id="${it.id}">해피콜 완료 취소</button>`}`
+          : !can('happy') ? `<div class="banner">📞 <b>해피콜 대기 중</b><br><small>해피콜 담당자가 수리비를 정하고 해피콜을 하면 출고 탭으로 넘어가요.</small></div>`
           : `<section class="card happy-card" id="sec-cost">
                <div class="label">수리비 <em class="req">필수</em></div>
                <div class="seg" id="cost-seg">${costSeg(it)}</div>
@@ -1101,7 +1123,7 @@ async function renderReport(id, isNew) {
         <button class="btn btn-primary btn-xl btn-block" data-act="go-todo">수리 대기 제품 →<small>${waiting ? `남은 ${waiting}건 전체 보기` : '남은 제품이 없어요'}</small></button>
         <div class="row2">
           <button class="btn btn-ghost btn-lg" data-act="pdf" data-id="${it.id}">📄 PDF 다운로드</button>
-          <a class="btn btn-ghost btn-lg" href="#/item/${it.id}">✏ 수정하기</a>
+          ${can('repair') || can('intake') ? `<a class="btn btn-ghost btn-lg" href="#/item/${it.id}">✏ 수정하기</a>` : ''}
         </div>
         ${Settings.data.admin ? `<button class="btn btn-ghost btn-block" data-act="item-log" data-id="${it.id}">🕘 이 제품의 변경 이력 <small>관리자</small></button>` : ''}
       </div>
@@ -1521,7 +1543,7 @@ function renderMore() {
       <section class="card">
         <button class="btn btn-primary btn-xl btn-block" data-act="import">📥 엑셀 입고리스트 불러오기</button>
         <p class="hint">물류팀 엑셀(.xlsx · .xls · .csv)의 <b>이름 · 연락처 · 모델명 · 증상</b> 칸을 자동으로 찾아요.</p>
-        <button class="btn btn-ghost btn-lg btn-block" data-act="add">＋ 한 건 직접 입력</button>
+        ${can('intake') ? `<button class="btn btn-ghost btn-lg btn-block" data-act="add">＋ 한 건 직접 입력</button>` : ''}
       </section>`);
     if (batches.length) parts.push(`
       <section class="card">
@@ -1647,7 +1669,7 @@ function renderShip(id) {
   $('#view').innerHTML = `
     <div class="page">
       ${it.urgent && !it.shipped ? `<div class="banner bad">🚨 <b>긴급</b> 건이에요. 먼저 출고해 주세요.</div>` : ''}
-      ${it.shipped ? `<div class="banner good">📦 <b>${korDate(it.shipDate)}</b>에 출고했어요.</div>` : ''}
+      ${it.shipped ? `<div class="banner good">📦 <b>${korDate(it.shipDate)}</b>에 출고했어요.${it.shippedBy ? ` <small>· ${esc(it.shippedBy)}</small>` : ''}</div>` : ''}
       ${!it.shipped && needsPay(it) ? `<div class="banner ${daysAgo(it.happyCallAt) >= PAY_LATE ? 'bad' : 'warn'}">💳 <b>유상 수리 · ${payWaitText(it)}</b><br><small>${can('pay') ? '입금이 확인되면 아래 <b>입금 확인</b>을 눌러 주세요.' : '입금 확인은 권한을 받은 사람이 해요. 확인되면 오늘 출고로 넘어가요.'}</small></div>` : ''}
       <section class="card cust-card">
         <div class="cust-head">
@@ -1671,12 +1693,12 @@ function renderShip(id) {
         ${(it.accessories || []).length ? `<div class="chips">${it.accessories.map(a => `<span class="chip big static">${esc(a)}</span>`).join('')}</div>` : '<p class="hint">입고 때 체크한 부속품이 없어요.</p>'}
       </section>
       <a class="btn btn-ghost btn-lg btn-block" href="#/report/${it.id}">📄 수리 내역서 보기</a>
-      ${it.shipped ? `<button class="btn btn-ghost btn-block danger-text" data-act="unship" data-id="${it.id}">출고 취소하기</button>` : ''}
+      ${it.shipped && can('ship') ? `<button class="btn btn-ghost btn-block danger-text" data-act="unship" data-id="${it.id}">출고 취소하기</button>` : ''}
       ${!it.shipped && it.paid && it.costType === 'paid' && can('pay') ? `<button class="btn btn-ghost btn-block danger-text" data-act="pay-undo" data-id="${it.id}">입금 확인 취소하기</button>` : ''}
     </div>
     ${it.shipped ? '' : it.happyCall && needsPay(it)
       ? (can('pay') ? `<div class="bottom-bar"><button class="btn btn-happy btn-xl btn-block" data-act="pay" data-id="${it.id}">💳 입금 확인<small>확인하면 오늘 출고로 넘어가요</small></button></div>` : '')
-      : `<div class="bottom-bar"><button class="btn btn-primary btn-xl btn-block" data-act="ship" data-id="${it.id}" ${it.happyCall ? '' : 'disabled'}>📦 출고 완료${it.happyCall ? '' : '<small>해피콜 완료 후에 할 수 있어요</small>'}</button></div>`}`;
+      : can('ship') ? `<div class="bottom-bar"><button class="btn btn-primary btn-xl btn-block" data-act="ship" data-id="${it.id}" ${it.happyCall ? '' : 'disabled'}>📦 포장하고 출고 완료${it.happyCall ? '<small>담당 기사가 포장한 뒤 눌러 주세요</small>' : '<small>해피콜 완료 후에 할 수 있어요</small>'}</button></div>` : ''}`;
   if (!it.shipped) {
     document.body.classList.add('with-bottom-bar');
     leaveHook = async () => document.body.classList.remove('with-bottom-bar');
@@ -1858,7 +1880,7 @@ const ACT = {
   export_excel: ['📤 엑셀 내려받기', 'warn'], export_pdf: ['📄 PDF 내려받기', 'warn'], backup: ['💾 백업 만들기', 'warn'], restore: ['💾 백업 불러오기', 'warn'],
   staff_create: ['👤 직원 추가', 'warn'], staff_pin_reset: ['🔑 비밀번호 다시 정함', 'warn'], staff_block: ['⛔ 계정 막음', 'bad'],
   staff_unblock: ['계정 풀어줌', 'warn'], staff_role: ['역할 바꿈', 'warn'], staff_rename: ['이니셜 바꿈', 'warn'],
-  staff_perms: ['권한 바꿈', 'warn'], staff_unlock: ['잠금 풀어줌', 'warn'],
+  staff_perms: ['권한 바꿈', 'warn'], staff_unlock: ['잠금 풀어줌', 'warn'], staff_delete: ['🗑 직원 지움', 'bad'],
 };
 const ACT_FIELD = {
   name: '고객명', phone4: '연락처', model: '모델명', symptom: '접수 증상', urgent: '긴급', extra: '엑셀 기타 칸', seq: '순번', batchId: '입고 묶음',
@@ -1866,7 +1888,7 @@ const ACT_FIELD = {
   result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품',
   repairCount: '수리 횟수', fault: '고객 과실', costType: '수리비', cost: '금액', memo: '메모', tech: '담당 기사', repairDate: '수리일',
   photos: '사진', status: '진행 상태', happyCall: '해피콜', happyCallBy: '해피콜 한 사람', happyCallAt: '해피콜 시각', paid: '입금 확인', paidBy: '입금 확인한 사람', paidAt: '입금 확인 시각',
-  shipped: '출고', shipDate: '출고일', shippedAt: '출고 시각', doneAt: '수리 완료 시각',
+  shipped: '출고', shipDate: '출고일', shippedAt: '출고 시각', shippedBy: '출고한 사람', doneAt: '수리 완료 시각',
   ini: '이니셜', role: '역할', perms: '권한', label: '묶음 이름',
 };
 const ACT_REASON = { unknown_ini: '없는 이니셜', blocked: '막힌 계정', locked: '잠겨 있는 동안 시도', wrong_pin: '비밀번호 틀림', closed: '사용 시간이 아님' };
@@ -1878,7 +1900,7 @@ function actVal(k, v) {
   if (k === 'costType') return v === 'paid' ? '유상' : v === 'free' ? '무상' : v;
   if (k === 'fault') return faultName(v) || v;
   if (k === 'repairCount') return countName(v) || v;
-  if (k === 'role') return v === 'admin' ? '관리자' : '기사';
+  if (k === 'role') return ROLE_NAME[v] || v;
   if (k === 'perms') return v.map(p => PERM_SHORT[p] || p).join(', ');
   if (k === 'photos') return `${v.length}장`;
   if (k === 'parts') return v.map(p => `${p.name}${p.qty > 1 ? ' ×' + p.qty : ''}${p.used ? '(중고)' : ''}`).join(', ');
@@ -1991,8 +2013,8 @@ async function renderStaff() {
   $('#view').innerHTML = `
     <div class="page">
       <button class="btn btn-primary btn-xl btn-block" data-act="staff-add">＋ 직원 추가</button>
-      <p class="hint"><b>관리자</b>는 모든 기능을 써요. <b>기사</b>에게는 <b>권한 고르기</b>로 필요한 기능만 줄 수 있어요.</p>
-      <p class="hint">직원은 <b>이니셜 + 비밀번호 4자리</b>로 로그인해요. 퇴사하거나 휴대폰을 잃어버리면 <b>막기</b>를 눌러 주세요. 그 계정으로 로그인한 기기에서 바로 못 써요.</p>
+      <p class="hint"><b>관리자</b>는 모든 기능을 써요. <b>기사</b>와 <b>기사 외 직원</b>은 <b>권한 고르기</b>로 준 기능만 써요. 기사에게는 해피콜 · 입금 확인을 줄 수 없어요.</p>
+      <p class="hint">직원은 <b>이니셜 + 비밀번호 4자리</b>로 로그인해요. 잠깐 쉬거나 휴대폰을 잃어버리면 <b>막기</b>, 퇴사하면 <b>지우기</b>를 눌러 주세요. 지워도 수리 기록의 이니셜은 그대로 남아요.</p>
       <ul class="staff-list">
         ${list.map(s => {
           const locked = s.locked_until && new Date(s.locked_until).getTime() > now;
@@ -2000,21 +2022,22 @@ async function renderStaff() {
           return `<li class="card staff ${s.active ? '' : 'off'}">
             <div class="staff-head">
               <b class="staff-ini">${esc(s.ini)}</b>
-              <span class="badge tone-${s.role === 'admin' ? 'accent' : 'gray'}">${s.role === 'admin' ? '관리자' : '기사'}</span>
+              <span class="badge tone-${s.role === 'admin' ? 'accent' : s.role === 'staff' ? 'info' : 'gray'}">${ROLE_NAME[s.role] || '기사'}</span>
               ${s.active ? '' : '<span class="badge tone-bad">막힘</span>'}
               ${locked ? '<span class="badge tone-warn">비밀번호 잠김</span>' : ''}
               ${self ? '<span class="badge tone-info">나</span>' : ''}
             </div>
             ${s.role === 'admin' ? '<small class="perm-note">모든 권한 · 시간 제한 없음</small>'
-              : `<div class="perm-badges">${(s.perms || []).filter(p => PERM_SHORT[p]).map(p => `<span class="badge tone-info">${PERM_SHORT[p]}</span>`).join('') || '<small class="perm-note">추가 권한 없음 · 기본 기능만</small>'}</div>`}
+              : `<div class="perm-badges">${(s.perms || []).filter(p => PERM_SHORT[p] && !(s.role === 'tech' && TECH_NO.includes(p))).map(p => `<span class="badge tone-info">${PERM_SHORT[p]}</span>`).join('') || '<small class="perm-note">받은 권한 없음 · 보기만 할 수 있어요</small>'}</div>`}
             <small>수리 완료 ${cnt(s.ini)}건 · 마지막 로그인 ${s.last_login_at ? esc(fmtWhen(s.last_login_at)) : '없음'}</small>
             <div class="staff-btns">
-              ${s.role === 'admin' ? '' : `<button class="btn btn-primary btn-small" data-act="staff-perms" data-id="${s.id}" data-ini="${esc(s.ini)}" data-perms="${esc((s.perms || []).join(','))}">권한 고르기</button>`}
+              ${s.role === 'admin' ? '' : `<button class="btn btn-primary btn-small" data-act="staff-perms" data-id="${s.id}" data-ini="${esc(s.ini)}" data-role="${esc(s.role)}" data-perms="${esc((s.perms || []).join(','))}">권한 고르기</button>`}
               <button class="btn btn-ghost btn-small" data-act="staff-pin" data-id="${s.id}" data-ini="${esc(s.ini)}">비밀번호 다시 정하기</button>
               <button class="btn btn-ghost btn-small" data-act="staff-rename" data-id="${s.id}" data-ini="${esc(s.ini)}">이니셜 바꾸기</button>
               ${locked ? `<button class="btn btn-ghost btn-small" data-act="staff-unlock" data-id="${s.id}">잠김 풀기</button>` : ''}
-              ${self ? '' : `<button class="btn btn-ghost btn-small" data-act="staff-role" data-id="${s.id}" data-role="${s.role === 'admin' ? 'tech' : 'admin'}" data-ini="${esc(s.ini)}">${s.role === 'admin' ? '기사로 바꾸기' : '관리자로 바꾸기'}</button>
-              <button class="btn btn-ghost btn-small ${s.active ? 'danger-text' : ''}" data-act="staff-active" data-id="${s.id}" data-on="${s.active ? '0' : '1'}" data-ini="${esc(s.ini)}">${s.active ? '막기' : '다시 쓰게 하기'}</button>`}
+              ${self ? '' : `<button class="btn btn-ghost btn-small" data-act="staff-role" data-id="${s.id}" data-role="${esc(s.role)}" data-ini="${esc(s.ini)}" data-perms="${esc((s.perms || []).join(','))}">종류 바꾸기</button>
+              <button class="btn btn-ghost btn-small ${s.active ? 'danger-text' : ''}" data-act="staff-active" data-id="${s.id}" data-on="${s.active ? '0' : '1'}" data-ini="${esc(s.ini)}">${s.active ? '막기' : '다시 쓰게 하기'}</button>
+              <button class="btn btn-ghost btn-small danger-text" data-act="staff-del" data-id="${s.id}" data-ini="${esc(s.ini)}">지우기</button>`}
             </div>
           </li>`;
         }).join('')}
@@ -2116,6 +2139,57 @@ async function askPin(title) {
   if (a !== b) { tell('두 번 넣은 숫자가 달라요. 다시 해 주세요.'); return null; }
   return a;
 }
+// 직원 종류 + 권한 고르기 창. roles: 고를 수 있는 종류 (없으면 종류는 고정)
+async function permModal(ini, role, has, { roles = null, title = '' } = {}) {
+  let box;
+  const work = PERMS.filter(p => p[3] === 'work'), mgmt = PERMS.filter(p => p[3] !== 'work');
+  const row = ([k, l, d]) => `<label class="check"><input type="checkbox" value="${k}" ${has.includes(k) ? 'checked' : ''}><span>${l}${d ? `<small>${d}</small>` : ''}<small class="tech-no">기사는 받을 수 없어요</small></span></label>`;
+  const v = await modal(`
+    <p class="modal-msg">${title || `<b>${esc(ini)}</b>님 권한`}</p>
+    ${roles ? `<div class="seg seg-${roles.length} role-seg">${roles.map(r => `<button type="button" data-role="${r}" class="${r === role ? 'on' : ''}" aria-pressed="${r === role}">${ROLE_NAME[r]}</button>`).join('')}</div>` : ''}
+    <p class="modal-sub" id="perm-sub"></p>
+    <div class="perm-list" id="perm-box">
+      <div class="perm-group">업무</div>${work.map(row).join('')}
+      <div class="perm-group">관리</div>${mgmt.map(row).join('')}
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" data-close="no">취소</button>
+      <button class="btn btn-primary" data-close="yes">저장</button>
+    </div>`, { onOpen: m => {
+      box = m;
+      const apply = (r, reset) => {
+        role = r;
+        box.querySelectorAll('.role-seg button').forEach(b => { b.classList.toggle('on', b.dataset.role === r); b.setAttribute('aria-pressed', b.dataset.role === r); });
+        box.querySelector('#perm-box').hidden = r === 'admin';
+        box.querySelector('#perm-sub').innerHTML = r === 'admin' ? '관리자는 모든 기능을 쓰고, 직원을 관리할 수 있어요.'
+          : r === 'tech' ? '<b>기사</b>: 체크한 기능만 써요. 해피콜 · 입금 확인은 줄 수 없어요.'
+          : '<b>기사 외 직원</b>: 체크한 기능만 써요. 예) 해피콜 담당은 해피콜 · 입금 확인만.';
+        box.querySelectorAll('#perm-box input').forEach(i => {
+          const no = r === 'tech' && TECH_NO.includes(i.value);
+          if (reset && PERMS.find(p => p[0] === i.value)[3] === 'work') i.checked = (ROLE_DEFAULT[r] || []).includes(i.value);
+          if (no) i.checked = false;
+          i.disabled = no;
+          i.closest('label').classList.toggle('locked', no);
+        });
+      };
+      box.querySelectorAll('.role-seg button').forEach(b => b.addEventListener('click', () => apply(b.dataset.role, true)));
+      apply(role, false);
+    } });
+  if (v !== 'yes') return null;
+  return { role, perms: role === 'admin' ? [] : [...box.querySelectorAll('#perm-box input:checked:not(:disabled)')].map(i => i.value) };
+}
+// 예전에 지운 직원의 이니셜이면 경고하고, 그래도 쓰겠다고 하면 다시 보냄
+async function staffIniCall(action, body, okMsg) {
+  try { const r = await Cloud.fn(action, body); toast(typeof okMsg === 'function' ? okMsg(r) : okMsg, 'ok'); return r; }
+  catch (e) {
+    if (e.code === 'ini_deleted') {
+      if (!await ask('예전에 지운 직원의 이니셜이에요', { ok: '그래도 쓰기', cancel: '다른 이니셜로', sub: `<b>${esc(body.ini)}</b>는 지운 직원이 쓰던 이니셜이에요.<br>같은 이니셜을 쓰면 예전 수리 기록과 <b>구분하기 어려워요</b>.` })) return null;
+      return staffCall(action, { ...body, okDeleted: true }, okMsg);
+    }
+    tell(Cloud.isNetErr(e) ? '인터넷에 연결되지 않았어요.' : esc(e.message)); return null;
+  }
+}
+
 async function staffCall(action, body, okMsg) {
   try { const r = await Cloud.fn(action, body); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg, 'ok'); return r; }
   catch (e) { tell(Cloud.isNetErr(e) ? '인터넷에 연결되지 않았어요.' : esc(e.message)); return null; }
@@ -2288,7 +2362,9 @@ const actions = {
     if (!ini) return;
     const pin = await askPin(`${ini}님이 쓸 비밀번호 4자리`);
     if (!pin) return;
-    if (await staffCall('create', { ini, pin, role: 'tech' }, `${ini}님을 추가했어요`)) {
+    const pick = await permModal(ini, 'tech', ROLE_DEFAULT.tech, { roles: ['tech', 'staff'], title: `<b>${esc(ini)}</b>님은 어떤 직원인가요?` });
+    if (!pick) return;
+    if (await staffIniCall('create', { ini, pin, ...pick }, `${ini}님을 ${ROLE_NAME[pick.role]}(으)로 추가했어요`)) {
       tell(`${esc(ini)}님 계정을 만들었어요`, `${esc(ini)}님 휴대폰에서 이 앱을 열고 이니셜 <b>${esc(ini)}</b>와 방금 정한 비밀번호로 로그인하면 돼요.`);
       renderStaff();
     }
@@ -2303,7 +2379,7 @@ const actions = {
     if (!ini || ini === old) return;
     const n = state.items.filter(x => x.tech === old).length;
     if (!await ask(`<b>${esc(old)}</b> → <b>${esc(ini)}</b>(으)로 바꿀까요?`, { ok: '바꾸기', sub: n ? `이전 수리 기록 <b>${n}건</b>의 담당 기사도 함께 바뀌어요. 로그인할 때도 새 이니셜을 써요.` : '로그인할 때 새 이니셜을 써요.' })) return;
-    const r = await staffCall('rename', { id: el.dataset.id, ini }, x => `바꿨어요 (기록 ${x.changed}건)`);
+    const r = await staffIniCall('rename', { id: el.dataset.id, ini }, x => `바꿨어요 (기록 ${x.changed}건)`);
     if (r) {
       if (el.dataset.id === Cloud.me.id) await Cloud.refreshMe();
       await syncNow();
@@ -2312,20 +2388,17 @@ const actions = {
   },
   'staff-perms': async el => {
     const has = (el.dataset.perms || '').split(',').filter(Boolean);
-    let box;
-    const v = await modal(`
-      <p class="modal-msg"><b>${esc(el.dataset.ini)}</b>님에게 줄 권한</p>
-      <p class="modal-sub">체크한 기능만 쓸 수 있어요. 수리 기록 작성 · 출고 · 해피콜은 모두 기본으로 돼요.</p>
-      <div class="perm-list">${PERMS.map(([k, l, d]) => `
-        <label class="check"><input type="checkbox" value="${k}" ${has.includes(k) ? 'checked' : ''}><span>${l}${d ? `<small>${d}</small>` : ''}</span></label>`).join('')}
-      </div>
-      <div class="modal-btns">
-        <button class="btn btn-ghost" data-close="no">취소</button>
-        <button class="btn btn-primary" data-close="yes">저장</button>
-      </div>`, { onOpen: m => { box = m; } });
-    if (v !== 'yes') return;
-    const perms = [...box.querySelectorAll('input:checked')].map(i => i.value);
-    if (await staffCall('set_perms', { id: el.dataset.id, perms }, `${el.dataset.ini}님 권한을 바꿨어요`)) renderStaff();
+    const pick = await permModal(el.dataset.ini, el.dataset.role || 'tech', has);
+    if (pick && await staffCall('set_perms', { id: el.dataset.id, perms: pick.perms }, `${el.dataset.ini}님 권한을 바꿨어요`)) renderStaff();
+  },
+  'staff-del': async el => {
+    const ini = el.dataset.ini;
+    const n = state.items.filter(x => x.tech === ini).length;
+    if (!await ask(`${esc(ini)}님을 지울까요?`, { ok: '다음', danger: true, sub: `퇴사한 직원일 때 지워요. 로그인할 수 없게 되고 직원 목록에서 빠져요.<br>${n ? `수리 기록 <b>${n}건</b>의 담당 이니셜은 그대로 남아요.` : '수리 기록은 그대로 남아요.'}<br>잠깐 쉬는 거라면 <b>막기</b>를 써 주세요.` })) return;
+    const typed = normIni(await askText(`지우려면 이니셜 ${ini}를 똑같이 넣어 주세요`, { placeholder: ini, ok: '지우기' }) || '');
+    if (!typed) return;
+    if (typed !== ini) return tell('이니셜이 맞지 않아 지우지 않았어요.');
+    if (await staffCall('delete', { id: el.dataset.id, confirm: typed }, `${ini}님을 지웠어요`)) renderStaff();
   },
   'xh-quick': async el => {
     const a = serverNow();
@@ -2369,9 +2442,11 @@ const actions = {
   'lock-retry': async el => { el.disabled = true; await syncNow(); el.disabled = false; if (lockedNow) toast('아직 사용 시간이 아니에요', 'bad'); },
   'staff-unlock': async el => { if (await staffCall('unlock', { id: el.dataset.id }, '잠김을 풀었어요')) renderStaff(); },
   'staff-role': async el => {
-    const toAdmin = el.dataset.role === 'admin';
-    if (!await ask(`${esc(el.dataset.ini)}님을 ${toAdmin ? '관리자' : '기사'}로 바꿀까요?`, { ok: '바꾸기', sub: toAdmin ? '관리자는 기록을 지우고 직원을 관리할 수 있어요.' : '' })) return;
-    if (await staffCall('set_role', { id: el.dataset.id, role: el.dataset.role }, '바꿨어요')) renderStaff();
+    const has = (el.dataset.perms || '').split(',').filter(Boolean);
+    const pick = await permModal(el.dataset.ini, el.dataset.role || 'tech', has, { roles: ['tech', 'staff', 'admin'], title: `<b>${esc(el.dataset.ini)}</b>님 종류 바꾸기` });
+    if (!pick) return;
+    if (pick.role === 'admin' && el.dataset.role !== 'admin' && !await ask(`${esc(el.dataset.ini)}님을 관리자로 바꿀까요?`, { ok: '바꾸기', sub: '관리자는 기록을 지우고 직원을 관리할 수 있어요.' })) return;
+    if (await staffCall('set_role', { id: el.dataset.id, ...pick }, `${ROLE_NAME[pick.role]}(으)로 바꿨어요`)) renderStaff();
   },
   'staff-active': async el => {
     const on = el.dataset.on === '1';
@@ -2411,7 +2486,7 @@ const actions = {
   'open-ship': el => go('#/shipitem/' + el.dataset.id),
   'cost-pick': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (!it || it.happyCall) return;
+    if (!it || it.happyCall || !can('happy')) return;
     it.costType = el.dataset.k;
     await saveItem(it);
     $('#cost-seg').innerHTML = costSeg(it);
@@ -2419,6 +2494,7 @@ const actions = {
   happy: async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
     if (!it || it.status !== 'done') return;
+    if (!can('happy')) return toast('해피콜 권한이 없어요', 'bad');
     if (!it.costType) {
       toast('수리비 무상 · 유상을 먼저 골라 주세요', 'bad');
       const sec = $('#sec-cost');
@@ -2434,7 +2510,7 @@ const actions = {
   },
   'happy-undo': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (!it || it.shipped) return;
+    if (!it || it.shipped || !can('happy')) return;
     if (it.paid && !can('pay')) return toast('입금 확인이 끝난 제품이라 입금 확인 권한이 있는 사람만 취소할 수 있어요', 'bad');
     if (!await ask('해피콜 완료를 취소할까요?', { ok: '취소하기', danger: true, sub: `출고 탭에서 빠지고 수리 완료에만 남아요.${it.paid ? '<br><b>입금 확인 기록도 함께 지워져요.</b>' : ''}` })) return;
     Object.assign(it, { happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '' });
@@ -2442,6 +2518,7 @@ const actions = {
     toast('해피콜 완료를 취소했어요');
     route();
   },
+  'intake-save': async () => { if (saveTimer) await flush(); toast('입고 정보를 저장했어요', 'ok'); go(backTarget || '#/in'); },
   'in-all': () => { state.inDate = 'all'; renderList('in'); },
   'ship-chip': el => { state.shipChip = el.dataset.k; state.shipAll = false; state.query = ''; renderShipList(); },
   'ship-more': () => { state.shipAll = true; renderShipCards(); },
@@ -2468,15 +2545,16 @@ const actions = {
     if (!it) return;
     if (!it.happyCall) return toast('먼저 수리 완료에서 해피콜 완료를 눌러 주세요', 'bad');
     if (needsPay(it)) return toast('유상 수리는 입금 확인을 먼저 해 주세요', 'bad');
-    Object.assign(it, { shipped: true, shipDate: today(), shippedAt: new Date().toISOString() });
+    if (!can('ship')) return toast('출고 완료 권한이 없어요', 'bad');
+    Object.assign(it, { shipped: true, shipDate: today(), shippedAt: new Date().toISOString(), shippedBy: Settings.data.tech });
     await saveItem(it);
     toast(`📦 ${it.name || ''} 출고했어요`, 'ok');
     location.replace('#/ship');
   },
   unship: async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (!it || !await ask('출고를 취소할까요?', { ok: '출고 취소', danger: true, sub: '다시 <b>오늘 출고</b>로 돌아가요.' })) return;
-    Object.assign(it, { shipped: false, shipDate: '', shippedAt: '' });
+    if (!it || !can('ship') || !await ask('출고를 취소할까요?', { ok: '출고 취소', danger: true, sub: '다시 <b>오늘 출고</b>로 돌아가요.' })) return;
+    Object.assign(it, { shipped: false, shipDate: '', shippedAt: '', shippedBy: '' });
     await saveItem(it);
     toast('출고를 취소했어요');
     route();

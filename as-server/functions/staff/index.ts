@@ -21,8 +21,23 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const fail = (code: string, message: string, status = 400) => json({ error: code, message }, status);
 
-// 관리자가 기사에게 따로 줄 수 있는 권한
-const PERMS = ['import', 'export', 'delete', 'models', 'team', 'backup', 'hours', 'anytime', 'pay'];
+// 관리자가 직원에게 줄 수 있는 권한 (업무 + 관리)
+const PERMS = ['intake', 'repair', 'happy', 'pay', 'ship', 'import', 'export', 'delete', 'models', 'team', 'backup', 'hours', 'anytime'];
+// 기사(tech)는 해피콜 · 입금 확인을 받을 수 없음
+const TECH_NO = ['happy', 'pay'];
+type Role = 'tech' | 'staff' | 'admin';
+const roleOf = (v: unknown): Role => v === 'admin' ? 'admin' : v === 'staff' ? 'staff' : 'tech';
+const cleanPerms = (v: unknown, role: Role) => role === 'admin' ? [] :
+  Array.isArray(v) ? [...new Set((v as unknown[]).map(String).filter(p => PERMS.includes(p) && !(role === 'tech' && TECH_NO.includes(p))))] : [];
+// 지금 있는 이니셜은 못 씀. 예전에 지운 직원의 이니셜은 경고만 (관리자가 확인하면 씀)
+async function iniUsed(ini: string, okDeleted: unknown) {
+  const { data: a } = await admin.from('staff').select('id').eq('ini', ini).maybeSingle();
+  if (a) return fail('ini_taken', `${ini}는 이미 있는 이니셜이에요.`);
+  if (okDeleted === true) return null;
+  const { data: d } = await admin.from('deleted_ini').select('ini, deleted_at').eq('ini', ini).maybeSingle();
+  if (d) return fail('ini_deleted', `${ini}는 예전에 지운 직원이 쓰던 이니셜이에요.`, 409);
+  return null;
+}
 const DAY_KO = ['', '월', '화', '수', '목', '금', '토', '일'];
 
 async function hoursText() {
@@ -56,18 +71,18 @@ async function staffCount() {
   return count ?? 0;
 }
 
-async function createStaff(ini: string, pin: string, role: 'tech' | 'admin') {
-  const { data: exists } = await admin.from('staff').select('id').eq('ini', ini).maybeSingle();
-  if (exists) return fail('ini_taken', `${ini}는 이미 있는 이니셜이에요.`);
+async function createStaff(ini: string, pin: string, role: Role, perms: string[] = [], okDeleted: unknown = false) {
+  const used = await iniUsed(ini, okDeleted);
+  if (used) return used;
   const email = `${crypto.randomUUID()}@staff.as-repair.app`;
   const tmp = crypto.randomUUID() + crypto.randomUUID();
   const { data, error } = await admin.auth.admin.createUser({ email, password: tmp, email_confirm: true });
   if (error || !data.user) return fail('create_failed', '계정을 만들지 못했어요.', 500);
   const uid = data.user.id;
   const { error: e2 } = await admin.auth.admin.updateUserById(uid, { password: await passwordFor(uid, pin) });
-  const { error: e3 } = await admin.from('staff').insert({ id: uid, ini, role });
+  const { error: e3 } = await admin.from('staff').insert({ id: uid, ini, role, perms });
   if (e2 || e3) { await admin.auth.admin.deleteUser(uid); return fail('create_failed', '계정을 만들지 못했어요.', 500); }
-  return json({ ok: true, id: uid, ini, role });
+  return json({ ok: true, id: uid, ini, role, perms });
 }
 
 async function login(iniRaw: unknown, pin: unknown) {
@@ -173,9 +188,10 @@ Deno.serve(async req => {
         const ini = normIni(body.ini);
         if (!validIni(ini)) return fail('bad_ini', '이니셜은 영문·숫자·한글 6자까지예요.');
         if (!validPin(body.pin)) return fail('bad_pin', '비밀번호는 숫자 4자리예요.');
-        const role = body.role === 'admin' ? 'admin' : 'tech';
-        const r = await createStaff(ini, String(body.pin), role);
-        if (r.status === 200) await logAct(me.ini, me.id, 'staff_create', null, ini, { role });
+        const role = roleOf(body.role);
+        const perms = cleanPerms(body.perms, role);
+        const r = await createStaff(ini, String(body.pin), role, perms, body.okDeleted);
+        if (r.status === 200) await logAct(me.ini, me.id, 'staff_create', null, ini, { role, perms });
         return r;
       }
       case 'reset_pin': {
@@ -199,19 +215,21 @@ Deno.serve(async req => {
       }
       case 'set_role': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
-        const role = body.role === 'admin' ? 'admin' : 'tech';
-        if (role === 'tech' && target.role === 'admin' && (await adminCount()) <= 1) return fail('last_admin', '관리자가 한 명은 있어야 해요.');
-        await admin.from('staff').update({ role }).eq('id', target.id);
-        await logAct(me.ini, me.id, 'staff_role', target.id, target.ini, { changes: { role: [target.role, role] } });
-        return json({ ok: true });
+        const role = roleOf(body.role);
+        if (target.id === me.id && role !== 'admin') return fail('self', '내 계정은 관리자에서 바꿀 수 없어요.');
+        if (role !== 'admin' && target.role === 'admin' && (await adminCount()) <= 1) return fail('last_admin', '관리자가 한 명은 있어야 해요.');
+        const perms = cleanPerms(Array.isArray(body.perms) ? body.perms : target.perms, role);
+        await admin.from('staff').update({ role, perms }).eq('id', target.id);
+        await logAct(me.ini, me.id, 'staff_role', target.id, target.ini, { changes: { role: [target.role, role], perms: [target.perms || [], perms] } });
+        return json({ ok: true, role, perms });
       }
       case 'rename': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
         const ini = normIni(body.ini);
         if (!validIni(ini)) return fail('bad_ini', '이니셜은 영문·숫자·한글 6자까지예요.');
         if (ini === target.ini) return json({ ok: true, changed: 0 });
-        const { data: exists } = await admin.from('staff').select('id').eq('ini', ini).maybeSingle();
-        if (exists) return fail('ini_taken', `${ini}는 이미 있는 이니셜이에요.`);
+        const used = await iniUsed(ini, body.okDeleted);
+        if (used) return used;
         const { data: n, error } = await admin.rpc('rename_tech', { p_old: target.ini, p_new: ini, p_id: target.id, p_by: me.ini });
         if (error) throw error;
         await logAct(me.ini, me.id, 'staff_rename', target.id, ini, { changes: { ini: [target.ini, ini] }, count: n });
@@ -219,10 +237,23 @@ Deno.serve(async req => {
       }
       case 'set_perms': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
-        const perms = Array.isArray(body.perms) ? [...new Set((body.perms as unknown[]).map(String).filter(p => PERMS.includes(p)))] : [];
+        const perms = cleanPerms(body.perms, roleOf(target.role));
         await admin.from('staff').update({ perms }).eq('id', target.id);
         await logAct(me.ini, me.id, 'staff_perms', target.id, target.ini, { changes: { perms: [target.perms || [], perms] } });
         return json({ ok: true, perms });
+      }
+      // 직원 지우기 (퇴사): 로그인 계정과 직원 목록에서 지움. 수리 · 활동 기록의 이니셜은 그대로 남음
+      case 'delete': {
+        if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
+        if (target.id === me.id) return fail('self', '내 계정은 지울 수 없어요.');
+        if (target.role === 'admin' && target.active && (await adminCount()) <= 1) return fail('last_admin', '마지막 관리자는 지울 수 없어요.');
+        if (normIni(body.confirm) !== target.ini) return fail('confirm', '이니셜이 맞지 않아 지우지 않았어요.');
+        const { error: e1 } = await admin.from('deleted_ini').upsert({ ini: target.ini, deleted_by: me.ini });
+        if (e1) throw e1;
+        const { error: e2 } = await admin.auth.admin.deleteUser(target.id);   // 직원 목록(staff)도 함께 지워짐
+        if (e2) throw e2;
+        await logAct(me.ini, me.id, 'staff_delete', target.id, target.ini, { role: target.role });
+        return json({ ok: true });
       }
       case 'unlock': {
         if (!target) return fail('no_staff', '직원을 찾을 수 없어요.', 404);
