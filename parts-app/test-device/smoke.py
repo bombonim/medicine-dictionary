@@ -39,5 +39,15 @@ tap('백업', exact=True); shot('5-backup'); tap('자동 백업에서'); find('�
 adb('shell', 'input', 'keyevent', '4'); time.sleep(1.5); find('부품 추가', exact=True); print('ok 뒤로 가기로 창 닫힘')
 tap('백업', exact=True); tap('백업 파일 저장'); time.sleep(4); shot('7-share')
 top = adb('shell', 'dumpsys', 'activity', 'activities').decode(); assert re.search(r'(?i)chooser|resolver', top), '공유 창이 열리지 않음'; print('ok 공유 창')
-adb('shell', 'input', 'keyevent', '4'); time.sleep(2); tap('백업 파일 고르기'); time.sleep(4); shot('8-picker')
+adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
+import json
+shelf = [{'id': 's', 'cells': 1}]
+json.dump({'zones': [{'id': 'out', 'name': '실외', 'w': 162, 'h': 132}], 'models': [], 'places': [{'id': 'l', 'part': 'p', 'rack': 'r', 'shelf': 's', 'cell': 0}],
+           'racks': [{'id': 'r', 'kind': 'rack', 'name': 'Z9', 'zone': 'out', 'x': 80, 'y': 60, 'len': 12, 'dep': 8, 'rot': 0, 'shelves': shelf}],
+           'parts': [{'id': 'p', 'name': 'Restored99', 'models': [], 'note': ''}], 'savedAt': 1}, open('test-backup.json', 'w'))
+adb('push', 'test-backup.json', '/sdcard/Download/test-backup.json')
+adb('shell', 'content', 'call', '--uri', 'content://media', '--method', 'scan_volume', '--arg', 'external_primary'); time.sleep(3)
+tap('백업 파일 고르기'); time.sleep(4); shot('8-picker')
 top = adb('shell', 'dumpsys', 'activity', 'activities').decode(); assert 'documentsui' in top, '파일 선택이 열리지 않음'; print('ok 파일 선택 창')
+tap('test-backup'); find('이 백업을 불러올까요'); shot('9-restore'); tap('바꾸기', exact=True); find('Restored99'); print('ok 백업 파일 불러오기')
+time.sleep(6); adb('shell', 'am', 'force-stop', PKG); start(); find('Restored99'); shot('10-restored'); print('ok 불러온 내용이 다시 켜도 남음')

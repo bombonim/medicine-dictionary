@@ -76,7 +76,8 @@ main{max-width:1392px;margin:auto;padding:14px 16px;display:grid;gap:22px}
 .cell{min-height:72px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-end;align-items:flex-end}
 .cell+.cell{border-left:1px solid var(--line)}
 .ground{border:2px dashed var(--mid);border-radius:14px}.ground .cell{min-height:150px;align-content:flex-start}
-.box{flex:1 1 auto;border-radius:8px;padding:6px 10px;font-size:15px;line-height:1.25;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tag{width:100%;font-size:14px;font-weight:600;color:var(--sub)}.tag:not(:first-child){margin-top:6px}
+.box{flex:0 1 auto;border-radius:8px;padding:6px 10px;font-size:15px;line-height:1.25;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .finding .box{opacity:.55}
 .finding .box.hit,.box.flash{opacity:1;background:var(--hit);color:#18181b;font-weight:700}
 .plus{flex:0 0 44px;background:none;padding:0;color:var(--sub);font-size:22px}
@@ -97,6 +98,8 @@ fieldset{border:0;padding:0;margin:0 0 14px}legend{padding:0;font-weight:500;mar
 .pick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .pick label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;background:var(--soft);border-radius:10px}
 .pick input{width:20px;min-height:20px;accent-color:var(--hit)}
+.models{display:grid;gap:6px;margin:10px 0;max-height:52vh;overflow:auto}.models button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}.models small{opacity:.65}
+.pick{max-height:190px;overflow:auto}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:8px}
 .line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
@@ -127,13 +130,14 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const blank=()=>({zones:[{id:'out',name:'실외',w:162,h:132},{id:'in1',name:'실내1',w:120,h:90}],racks:[],parts:[],places:[],models:[]});
 function layout(){ // 손으로 그린 메모대로 놓은 렉 배치 (부품은 비어 있음)
-  const s=blank(),zone='out',sh=id=>[0,1,2].map(i=>({id:id+'/'+i,cells:2}));
+  const s=blank(),zone='out',sh=id=>[0,1,2].map(i=>({id:id+'/'+i,cells:1}));
   const put=(kind,name,x,y,len,dep,rot,more)=>s.racks.push({id:name,kind,name,zone,x,y,len,dep,rot,note:'',models:[],shelves:[],...more});
   const R=(name,x,y,len,rot)=>put('rack',name,x,y,len,8,rot,{shelves:sh(name)});
   put('mark','사무실',127,52,66,96,0);put('door','사무실 문',127,100,12,6,0);
   for(let i=0;i<7;i++)R('A'+(i+1),87.5,11+13.5*i,13,90);
   for(let i=0;i<6;i++){R('B'+(i+1),63.7,8+13.5*i,13,270);R('C'+(i+1),55.2,8+13.5*i,13,90)}
-  [['E',16,15.5,2,''],['F',10,31.5,3,''],['G',10,43.5,3,''],['H',16,60,2,''],['H',16,68.5,2,"'"]].forEach(([n,x,y,c,t])=>{for(let i=0;i<c;i++)R(n+(i+1)+t,x+11*i,y,10.5,0)});
+  [['E',16,15.5,2,''],['F',10,31.5,3,''],['G',10,43.5,3,''],['H',16,60,2,''],['I',16,68.5,2,'']].forEach(([n,x,y,c,t])=>{for(let i=0;i<c;i++)R(n+(i+1)+t,x+11*i,y,10.5,0)});
+  put('mark','자리 확인 필요',26,92,46,27,0);['J5','J6','J7','D1','D2'].forEach((n,i)=>R(n,i<3?15+11*i:20.5+11*(i-3),i<3?84.5:99.5,10.5,0));
   R('J1',90,122,9.5,270);['J2','J3','J4'].forEach((n,i)=>R(n,99+10*i,111,9.5,0));['K1','K2','K3'].forEach((n,i)=>R(n,135+10*i,111,9.5,0));
   return s;
 }
@@ -188,13 +192,14 @@ function rackMatch(r){ // 렉 이름·메모·렉에 정해 둔 제품으로 찾
   const hay=[full(r),r.note,...mnames(r)].join(' ').toLowerCase().replace(/\s/g,'');
   return U.q.toLowerCase().split(/\s+/).every(w=>hay.includes(w))}
 const locs=p=>S.places.filter(l=>l.part===p.id);
-const cmp=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
+const cmp=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}),cmpP=(a,b)=>cmp(a,b)||mnames(a).join().localeCompare(mnames(b).join(),'ko',{numeric:true});
 
 /* ---------- 그리기 ---------- */
 function render(){
   fixUI();
   $('#undo').disabled=!undo.length;
-  $('#chips').innerHTML=`<button data-a="model" data-id="" aria-pressed="${!U.model}">전체 제품</button>`+S.models.map(m=>`<button data-a="model" data-id="${esc(m.id)}" aria-pressed="${U.model===m.id}">${esc(m.name)}</button>`).join('')+'<button data-a="models">제품 관리</button>';
+  const chip=m=>`<button data-a="model" data-id="${esc(m.id)}" aria-pressed="${U.model===m.id}">${esc(m.name)}</button>`,sm=by('models',U.model);
+  $('#chips').innerHTML=(S.models.length?'<button data-a="pickmodel">제품 고르기</button>':'')+(sm?chip(sm):'')+`<button data-a="model" data-id="" aria-pressed="${!U.model}">전체 제품</button>`+[...S.models].sort(cmp).filter(m=>m!==sm).map(chip).join('')+'<button data-a="models">제품 관리</button>';
   const c=$('#carry');c.hidden=!U.carry;
   if(U.carry)c.innerHTML=`<span><b>${esc(by('parts',U.carry.part).name)}</b> 놓을 ${U.rack?(by('racks',U.rack).kind==='floor'?'바닥을':'칸을'):'렉이나 바닥을'} 누르세요</span><button data-a="drop">취소</button>`;
   document.body.classList.toggle('moving',!!U.carry);document.body.classList.toggle('finding',finding());document.body.classList.toggle('edit',U.edit);document.body.classList.toggle('opened',!!U.rack);
@@ -237,7 +242,7 @@ function near(e){
   return best||(U.edit&&inZone().find(r=>r.kind==='mark'&&Math.abs(x-r.x)<r.len/2&&Math.abs(y-r.y)<r.dep/2))||null}
 function drawList(){
   const un=S.parts.filter(p=>!locs(p).length).length,f=finding();
-  let ps=S.parts.filter(match);if(U.un)ps=ps.filter(p=>!locs(p).length);ps.sort(cmp);
+  let ps=S.parts.filter(match);if(U.un)ps=ps.filter(p=>!locs(p).length);ps.sort(cmpP);
   const title=U.un?'위치를 정할 부품':U.model?by('models',U.model).name:f?'찾은 부품':'전체 부품';
   const rk=U.un?[]:S.racks.filter(rackMatch);
   $('#side').innerHTML=`<div class="bar lh"><h2>${esc(title)} ${ps.length}개</h2><span class="gap"></span>${un||U.un?`<button data-a="un" aria-pressed="${U.un}">위치 미정 ${un}</button>`:''}<button class="main" data-a="newpart">부품 추가</button></div>
@@ -245,6 +250,10 @@ function drawList(){
   ${ps.length?`<ul class="list">${ps.map(p=>`<li><button class="name" data-a="part" data-id="${esc(p.id)}">${esc(p.name)}</button><small>${esc(mnames(p).join(', ')||'제품 미지정')}${p.note?' · '+esc(p.note):''}</small><div class="locs">${locs(p).map(l=>`<button data-a="go" data-id="${esc(l.id)}">${esc(where(l))}</button>`).join('')||`<button data-a="put" data-id="${esc(p.id)}">위치 정하기</button>`}</div></li>`).join('')}</ul>`
   :rk.length?'':`<div class="empty">${S.parts.length?'맞는 부품이 없어요.':'아직 부품이 없어요. 렉을 만든 뒤 선반 칸의 ＋를 누르면 바로 등록돼요.'}</div>`}`;
 }
+function boxes(r,sid,c,f){
+  const g=new Map();for(const l of S.places)if(l.rack===r.id&&l.shelf===sid&&l.cell===c){const p=by('parts',l.part),k=mnames(p).join(', ');g.has(k)||g.set(k,[]);g.get(k).push([l,p])}
+  const own=mnames(r).join(', '),tag=g.size>1||g.size===1&&!g.has(own)&&!g.has('');
+  return[...g].map(([k,v])=>(tag?`<div class="tag">${esc(k||'제품 미지정')}</div>`:'')+v.map(([l,p])=>`<button class="box ${f&&match(p)?'hit':''} ${U.flash===l.id?'flash':''}" data-a="part" data-id="${esc(p.id)}" data-l="${esc(l.id)}">${esc(p.name)}</button>`).join('')).join('')}
 function drawRack(){
   const r=by('racks',U.rack),f=finding();
   const sc=$('.front')?.scrollLeft||0;
@@ -253,7 +262,7 @@ function drawRack(){
   ${[...mnames(r),r.note].filter(Boolean).length?`<p class="hint">${esc([...mnames(r),r.note].filter(Boolean).join(' · '))}</p>`:''}
   ${E?'<button data-a="addshelf">맨 위에 단 추가</button>':''}
   <div class="front"><div class="${fl?'ground':'frame'}" style="min-width:${Math.max(1,...r.shelves.map(s=>s.cells))*92+18}px">${r.shelves.map((s,i)=>({s,i})).reverse().map(({s,i})=>`<div class="${fl?'':'row'}"><div class="lab">${fl?'바닥에 있는 부품':i+1+'단'}${E?`<span class="gap" style="flex:1"></span><button data-a="cells" data-s="${esc(s.id)}" data-d="-1" ${s.cells<2?'disabled':''}>칸 −</button><button data-a="cells" data-s="${esc(s.id)}" data-d="1" ${s.cells>7?'disabled':''}>칸 ＋</button><button data-a="shift" data-s="${esc(s.id)}" data-d="1" aria-label="위로" ${i===r.shelves.length-1?'disabled':''}>↑</button><button data-a="shift" data-s="${esc(s.id)}" data-d="-1" aria-label="아래로" ${i?'':'disabled'}>↓</button><button class="bad" data-a="delshelf" data-s="${esc(s.id)}">삭제</button>`:''}</div>
-  <div class="cells">${Array.from({length:s.cells},(_,c)=>`<div class="cell" data-s="${esc(s.id)}" data-c="${c}" ${U.carry?`tabindex="0" role="button" aria-label="${i+1}단 ${c+1}칸에 놓기"`:''}>${S.places.filter(l=>l.rack===r.id&&l.shelf===s.id&&l.cell===c).map(l=>{const p=by('parts',l.part);return `<button class="box ${f&&match(p)?'hit':''} ${U.flash===l.id?'flash':''}" data-a="part" data-id="${esc(p.id)}" data-l="${esc(l.id)}">${esc(p.name)}</button>`}).join('')}<button class="plus" data-a="newpart" data-s="${esc(s.id)}" data-c="${c}" aria-label="${i+1}단 ${c+1}칸에 부품 추가">＋</button></div>`).join('')}</div></div>`).join('')||'<p class="empty">단이 없어요. 선반 편집을 눌러 추가하세요.</p>'}</div></div>
+  <div class="cells">${Array.from({length:s.cells},(_,c)=>`<div class="cell" data-s="${esc(s.id)}" data-c="${c}" ${U.carry?`tabindex="0" role="button" aria-label="${i+1}단 ${c+1}칸에 놓기"`:''}>${boxes(r,s.id,c,f)}<button class="plus" data-a="newpart" data-s="${esc(s.id)}" data-c="${c}" aria-label="${i+1}단 ${c+1}칸에 부품 추가">＋</button></div>`).join('')}</div></div>`).join('')||'<p class="empty">단이 없어요. 선반 편집을 눌러 추가하세요.</p>'}</div></div>
   <div class="bar" style="margin-top:12px">${fl?'':'<button data-a="newfloor" data-id="'+esc(r.id)+'">옆 바닥에 둔 부품이 있어요</button>'}</div>
   <p class="hint">부품을 길게 눌러 끌면 다른 칸으로 옮겨져요. 다른 렉으로 옮기려면 부품을 누르고 이동을 고르세요.</p>`;
   $('.front').scrollLeft=sc;
@@ -278,13 +287,13 @@ function settle(r){ // 렉은 빈 자리로, 바닥 자리는 두 렉 사이로
   for(;;z.h+=20)for(let y=hy+2;y<=z.h-hy;y+=3)for(let x=hx+2;x<=z.w-hx;x+=3)if(free(r,x,y,1)){r.x=r1(x);r.y=r1(y);return}
 }
 const zoneSel=r=>`<label class="f">장소<select id="rk-zone" name="zone">${S.zones.map(z=>`<option value="${esc(z.id)}" ${(r?r.zone:U.zone)===z.id?'selected':''}>${esc(z.name)}</option>`).join('')}</select></label>`;
-const modelPick=(on,q)=>`<fieldset><legend>${q}</legend><div class="pick">${S.models.map(m=>`<label><input type="checkbox" name="m" value="${esc(m.id)}" ${on.includes(m.id)?'checked':''}>${esc(m.name)}</label>`).join('')}</div><input id="pt-new" name="nm" aria-label="새 제품 이름" placeholder="목록에 없으면 새 제품 이름"></fieldset>`;
+const modelPick=(on,q)=>`<fieldset><legend>${q}</legend><div class="pick">${[...S.models].sort((a,b)=>on.includes(b.id)-on.includes(a.id)||cmp(a,b)).map(m=>`<label><input type="checkbox" name="m" value="${esc(m.id)}" ${on.includes(m.id)?'checked':''}>${esc(m.name)}</label>`).join('')}</div><input id="pt-new" name="nm" aria-label="새 제품 이름" placeholder="목록에 없으면 새 제품 이름"></fieldset>`;
 function takeModels(d){const ms=d.getAll('m'),n=d.get('nm').trim();if(n){let m=S.models.find(m=>m.name===n);if(!m)S.models.push(m={id:uid(),name:n});ms.push(m.id)}return[...new Set(ms)]}
 const delBtn=r=>r?'<button type="button" class="bad" data-a="delrack">삭제</button>':'';
 function added(q){S.racks.push(q);settle(q);U.zone=q.zone;if(U.edit&&!U.rack)U.sel=q.id;else if(holds(q))U.rack=q.id}
 function rackForm(r){
   open(`<h2>${r?'렉 수정':'렉 추가'}</h2><label class="f">렉 이름<input id="rk-name" name="name" required maxlength="12" value="${esc(r?r.name:nextName())}"></label>${zoneSel(r)}
-  ${r?'':`<div class="two"><label class="f">몇 단<input id="rk-n" name="n" type="number" min="1" max="12" value="3" required></label><label class="f">단마다 몇 칸<input id="rk-c" name="c" type="number" min="1" max="8" value="2" required></label></div>`}
+  ${r?'':`<div class="two"><label class="f">몇 단<input id="rk-n" name="n" type="number" min="1" max="12" value="3" required></label><label class="f">단마다 몇 칸<input id="rk-c" name="c" type="number" min="1" max="8" value="1" required></label></div>`}
   ${modelPick(r?r.models:[],'이 렉에 두는 제품 (몰라도 괜찮아요)')}
   <label class="f">메모<input id="rk-note" name="note" value="${esc(r?.note)}" placeholder="예: 문 바로 앞"></label>${acts(delBtn(r))}`,d=>{
     const name=d.get('name').trim().replace(/\s*렉$/,'');if(!name)return;
@@ -320,15 +329,16 @@ function zoneForm(){
 }
 function toastIn(m){let p=dlg.querySelector('.err');if(!p){p=document.createElement('p');p.className='err';p.style.color='var(--bad)';p.setAttribute('role','alert');dlg.querySelector('.acts').before(p)}p.textContent=m}
 function partForm(p,spot){
-  const on=p?p.models:U.model?[U.model]:[];
+  const on=p?p.models:U.model?[U.model]:spot?by('racks',spot.rack).models:[];
   open(`<h2>${p?'부품 수정':'부품 추가'}</h2>${spot?`<p class="hint" style="margin:-8px 0 12px">${esc(where(spot))}</p>`:''}
-  <label class="f">부품 이름<input id="pt-name" name="name" required autocomplete="off" list="pt-names" value="${esc(p?.name)}"><datalist id="pt-names">${p?'':S.parts.map(q=>`<option value="${esc(q.name)}">`).join('')}</datalist></label>
+  <label class="f">부품 이름<input id="pt-name" name="name" required autocomplete="off" list="pt-names" value="${esc(p?.name)}"><datalist id="pt-names">${p?'':[...new Set(S.parts.map(q=>q.name))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label>
   ${modelPick(on,'어느 제품에 쓰나요? (여러 개 가능)')}
   <label class="f">메모<input id="pt-note" name="note" value="${esc(p?.note)}" placeholder="예: 파란 상자 안"></label>
   ${acts(spot?'<button value="more">저장하고 하나 더</button>':'')}`,(d,how)=>{
     const name=d.get('name').trim();if(!name)return;
-    const same=S.parts.find(q=>q!==p&&q.name===name);
-    if(same&&(p||!spot)){toastIn('같은 이름의 부품이 이미 있어요.');return}
+    const pick=d.getAll('m'),nw=S.models.find(m=>m.name===d.get('nm').trim());if(nw)pick.push(nw.id);const fresh=!nw&&d.get('nm').trim();
+    const same=S.parts.find(q=>q!==p&&q.name===name&&(q.models.some(i=>pick.includes(i))||!q.models.length&&!pick.length&&!fresh));
+    if(same&&(p||!spot)){toastIn('이 제품에 같은 이름의 부품이 이미 있어요.');return}
     dlg.close();
     commit(same?`${name} 위치를 추가했어요`:p?`${name}을(를) 수정했어요`:`${name}을(를) 추가했어요`,()=>{
       let ms=takeModels(d);
@@ -348,8 +358,13 @@ function partCard(id){
   ${ls.map(l=>`<div class="line"><b>${esc(where(l))}</b><button type="button" class="main" data-a="carry" data-id="${esc(l.id)}">이동</button><button type="button" data-a="go" data-id="${esc(l.id)}">보기</button><button type="button" data-a="take" data-id="${esc(l.id)}">빼기</button></div>`).join('')||'<p>아직 위치가 없어요.</p>'}
   <div class="acts" style="margin-top:16px"><button type="button" class="bad" data-a="delpart" data-id="${esc(id)}">부품 삭제</button><button type="button" data-a="editpart" data-id="${esc(id)}">수정</button><button type="button" data-a="put" data-id="${esc(id)}">${ls.length?'다른 위치도 추가':'위치 정하기'}</button><button type="button" data-a="x">닫기</button></div>`);
 }
+function pickForm(){
+  const n={};S.parts.forEach(p=>p.models.forEach(i=>n[i]=(n[i]||0)+1));
+  open(`<h2>제품 고르기</h2><input id="pm-q" type="search" autocomplete="off" aria-label="제품 이름 검색" placeholder="제품 이름 (예: 1300)"><div class="models">${[...S.models].sort(cmp).map(m=>`<button type="button" data-a="model" data-id="${esc(m.id)}" aria-pressed="${U.model===m.id}">${esc(m.name)}<small>${n[m.id]||0}개</small></button>`).join('')}</div><div class="acts"><button type="button" data-a="x">닫기</button></div>`,()=>{const b=[...dlg.querySelectorAll('.models button')].filter(b=>!b.hidden);if(b.length===1)b[0].click()});
+  $('#pm-q').oninput=e=>{const q=e.target.value.toLowerCase().replace(/[\s-]/g,'');dlg.querySelectorAll('.models button').forEach(b=>b.hidden=!by('models',b.dataset.id).name.toLowerCase().replace(/[\s-]/g,'').includes(q))};
+}
 function modelForm(){
-  open(`<h2>제품 관리</h2>${S.models.map(m=>`<div class="line"><input id="md-${esc(m.id)}" name="${esc(m.id)}" aria-label="제품 이름" required value="${esc(m.name)}"><small>부품 ${S.parts.filter(p=>p.models.includes(m.id)).length}개</small><button type="button" class="bad" data-a="delmodel" data-id="${esc(m.id)}">삭제</button></div>`).join('')}
+  open(`<h2>제품 관리</h2>${[...S.models].sort(cmp).map(m=>`<div class="line"><input id="md-${esc(m.id)}" name="${esc(m.id)}" aria-label="제품 이름" required value="${esc(m.name)}"><small>부품 ${S.parts.filter(p=>p.models.includes(m.id)).length}개</small><button type="button" class="bad" data-a="delmodel" data-id="${esc(m.id)}">삭제</button></div>`).join('')}
   <label class="f" style="margin-top:12px">새 제품<input id="md-new" name="+" placeholder="예: 식기세척기 DW-12"></label>${acts()}`,d=>{dlg.close();commit('제품 목록을 저장했어요',()=>{S.models.forEach(m=>{const v=d.get(m.id)?.trim();if(v&&v!==m.name){m.name=v;delete m.ex}});const n=d.get('+').trim();if(n&&!S.models.some(m=>m.name===n))S.models.push({id:uid(),name:n})})});
 }
 
@@ -395,7 +410,8 @@ function place(carry,shelf,cell){
 const cur=()=>by('racks',U.rack)||by('racks',U.sel);
 const A={
   undo(){if(!undo.length)return;S=JSON.parse(undo.pop());save();render();toast('되돌렸어요')},
-  model(d){U.model=d.id;U.un=false;U.rack=null;U.flash=null;jump();render()},
+  pickmodel:pickForm,
+  model(d){if(dlg.open)dlg.close();$('#chips').scrollLeft=0;U.model=d.id;U.un=false;U.rack=null;U.flash=null;jump();render()},
   models:modelForm,zone(d){U.zone=d.id;U.sel=null;U.rack=null;render()},
   zoom(d){U.zoom=Math.max(1,Math.min(5,U.zoom+d.d*.6));drawMap()},
   edit(){U.edit=!U.edit;U.rack=U.sel=null;render()},sedit(){U.sedit=!U.sedit;render()},group(){U.group=!U.group;drawMap()},zones:zoneForm,rack(d){openRack(d.id)},
@@ -422,7 +438,7 @@ const A={
   noex(){commit('예시를 지웠어요. 렉 배치는 그대로예요.',()=>{const gone=S.models.filter(m=>m.ex).map(m=>m.id);S.parts=S.parts.filter(p=>!p.ex);S.places=S.places.filter(l=>by('parts',l.part));S.models=S.models.filter(m=>!m.ex);[...S.parts,...S.racks].forEach(p=>p.models=p.models.filter(i=>!gone.includes(i)));S.racks=S.racks.filter(r=>!r.ex||S.places.some(l=>l.rack===r.id));S.racks.forEach(r=>delete r.ex)})},
   backup:backupForm,share(){tell(`backup:부품위치-${stamp().replace(/[ :]/g,'-')}.json\n${JSON.stringify(S)}`)},autos(){tell('autos')},auto(d){tell('auto:'+d.id)},
   async copy(){if(await copyText(JSON.stringify(S))){backed();dlg.close();toast('복사했어요. 메모나 카톡에 붙여넣어 보관하세요.')}else toastIn('복사하지 못했어요.')},
-  paste(){restore($('#bk-text').value.trim())},reset(){swap(layout(),'처음 배치로 되돌릴까요?','렉 38개 배치만 남고, 등록한 부품은 모두 지워져요.','처음 배치로 되돌렸어요')},
+  paste(){restore($('#bk-text').value.trim())},reset(){swap(layout(),'처음 배치로 되돌릴까요?','렉 배치만 남고, 등록한 부품은 모두 지워져요.','처음 배치로 되돌렸어요')},
 };
 function size(k,d){const r=by('racks',U.sel),st=r.kind==='mark'?4:1,v=Math.max(3,Math.min(200,r[k]+d*st));if(v!==r[k])commit('크기를 바꿨어요',()=>{r[k]=v;clamp(r)})}
 function inside(t){const z=by('zones',t[0].zone);let a=0,b=0;for(const q of t){const[hx,hy]=half(q);a=Math.max(a,hx-q.x);b=Math.max(b,hy-q.y)}t.forEach(q=>{q.x=r1(q.x+a);q.y=r1(q.y+b)});for(const q of t){const[hx,hy]=half(q);z.w=Math.max(z.w,Math.ceil(q.x+hx));z.h=Math.max(z.h,Math.ceil(q.y+hy))}}
