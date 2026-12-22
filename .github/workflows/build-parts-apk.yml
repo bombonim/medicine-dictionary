@@ -1,0 +1,82 @@
+name: Build 부품 위치 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - claude/kind-darwin-w7o4so
+    paths:
+      - 'parts-app/**'
+      - 'parts-finder/**'
+      - '.github/workflows/build-parts-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: parts-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Create Android project
+        run: |
+          flutter create --platforms=android --project-name parts_finder --org com.bombonim .
+          flutter pub add webview_flutter webview_flutter_android path_provider "share_plus:^10.1.4"
+      - name: Apply app settings (name, icon, page, signing)
+        env:
+          # 참이의 하루와 같은 서명 키 (앱 ID가 달라서 따로 설치돼요)
+          CHAMI_KEYSTORE_B64: ${{ secrets.CHAMI_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$CHAMI_KEYSTORE_B64" ]; then
+            echo "$CHAMI_KEYSTORE_B64" | base64 -d > android/app/chami-release.jks
+          else
+            echo "::error::CHAMI_KEYSTORE_B64 secret is missing; a debug-signed APK could not be updated later"
+            exit 1
+          fi
+          python3 android-overrides/patch.py
+          flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+      - name: Build APK
+        run: |
+          flutter build apk --release --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk parts-finder.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parts-finder-apk
+          path: parts-app/parts-finder.apk
+
+  device-test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: parts-finder-apk
+      - name: Start emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK=$ANDROID_HOME; T=$SDK/cmdline-tools/latest/bin; IMG="system-images;android-34;google_apis;x86_64"
+          yes | $T/sdkmanager --install "$IMG" emulator platform-tools > /dev/null
+          echo no | $T/avdmanager create avd -n t -k "$IMG" -d pixel_6
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          nohup $SDK/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > emu.log 2>&1 &
+          timeout 400 $SDK/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - run: python3 parts-app/test-device/smoke.py parts-finder.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parts-finder-shots
+          path: shots

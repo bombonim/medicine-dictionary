@@ -3,7 +3,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>부품 위치 찾기</title>
 <meta name="claude:search" content="제품을 고르면 그 부품이 있는 렉과 선반 칸이 주황색으로 켜지는 부품 위치 찾기 앱 시안. 사무실을 기준으로 놓인 렉 배치도에서 렉과 바닥 자리를 추가하고 끌어 옮기고 돌리며, 선반 그림에서 부품을 추가·이동·수정·삭제한다. 흰 바탕에 검정과 주황만 쓴 휴대폰 화면. 다른 이름: 부품 지도, 창고 배치도, 선반 관리, parts locator.">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#131315);--ink:light-dark(#18181b,#f4f4f5);--sub:light-dark(#66666f,#a5a5ae);--line:light-dark(#e4e4e8,#313136);--soft:light-dark(#f4f4f6,#1f1f23);--mid:light-dark(#c4c4cc,#4b4b53);--room:light-dark(#e7e7eb,#2a2a2f);--hit:#ff7a3d;--pale:light-dark(#ffd9c7,#6b3a22);--bad:light-dark(#c22a1c,#ff9a8f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -21,7 +20,11 @@ h1,h2,p{margin:0}
 header{max-width:1392px;margin:auto;padding:12px 16px 0}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:20px;font-weight:700;line-height:1.2}
-header #undo{background:none;padding-right:0}
+header .top button{background:none;padding-inline:10px}header #bk{margin-right:-10px}
+textarea{width:100%;min-height:90px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit;font-size:16px}
+.col{display:grid;gap:8px;margin-bottom:18px}.col button{text-align:left}dialog h3{font-size:16px;margin:0 0 6px}
+.file{position:relative;display:flex;align-items:center;min-height:44px;padding:6px 14px;background:var(--soft);border-radius:10px;font-weight:500;cursor:pointer}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}.file:focus-within{outline:2px solid var(--hit);outline-offset:2px}
+#foot button{color:var(--ink)}
 .find{margin-top:6px}
 .find input{background:var(--soft);border:0;min-height:50px;border-radius:12px}
 .find input::placeholder{color:var(--sub);opacity:1}
@@ -108,7 +111,7 @@ footer{max-width:1392px;margin:auto;padding:8px 16px 88px;color:var(--sub);font-
  .opened main{gap:14px}}
 </style></head><body>
 <header id="head">
- <div class="top"><h1>부품 위치 찾기</h1><button data-a="undo" id="undo">되돌리기</button></div>
+ <div class="top"><h1>부품 위치 찾기</h1><span><button data-a="undo" id="undo">되돌리기</button><button data-a="backup" id="bk">백업</button></span></div>
  <div class="find"><input id="q" type="search" autocomplete="off" aria-label="부품 또는 제품 검색" placeholder="부품 이름이나 제품으로 찾기"></div>
  <div class="chips" id="chips"></div>
 </header>
@@ -119,11 +122,11 @@ footer{max-width:1392px;margin:auto;padding:8px 16px 88px;color:var(--sub);font-
 <dialog id="dlg"></dialog>
 <script>
 {
-const $=s=>document.querySelector(s), KEY='parts-finder-v2',OLD='parts-finder-v1';
+const $=s=>document.querySelector(s), KEY='parts-finder-v2';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const blank=()=>({zones:[{id:'out',name:'실외',w:162,h:132},{id:'in1',name:'실내1',w:120,h:90}],racks:[],parts:[],places:[],models:[]});
-function sample(){ // 렉 배치는 손으로 그린 메모 그대로, 부품과 제품(ex)은 예시
+function layout(){ // 손으로 그린 메모대로 놓은 렉 배치 (부품은 비어 있음)
   const s=blank(),zone='out',sh=id=>[0,1,2].map(i=>({id:id+'/'+i,cells:2}));
   const put=(kind,name,x,y,len,dep,rot,more)=>s.racks.push({id:name,kind,name,zone,x,y,len,dep,rot,note:'',models:[],shelves:[],...more});
   const R=(name,x,y,len,rot)=>put('rack',name,x,y,len,8,rot,{shelves:sh(name)});
@@ -132,23 +135,35 @@ function sample(){ // 렉 배치는 손으로 그린 메모 그대로, 부품과
   for(let i=0;i<6;i++){R('B'+(i+1),63.7,8+13.5*i,13,270);R('C'+(i+1),55.2,8+13.5*i,13,90)}
   [['E',16,15.5,2,''],['F',10,31.5,3,''],['G',10,43.5,3,''],['H',16,60,2,''],['H',16,68.5,2,"'"]].forEach(([n,x,y,c,t])=>{for(let i=0;i<c;i++)R(n+(i+1)+t,x+11*i,y,10.5,0)});
   R('J1',90,122,9.5,270);['J2','J3','J4'].forEach((n,i)=>R(n,99+10*i,111,9.5,0));['K1','K2','K3'].forEach((n,i)=>R(n,135+10*i,111,9.5,0));
-  put('floor','바닥',79,31.25,6,5,90,{id:'fl1',between:['A2','A3'],shelves:[{id:'fl1/0',cells:1}],ex:1});
-  s.models=['세탁기 WM-21','건조기 DR-16','냉장고 RF-80'].map((name,i)=>({id:'m'+i,name,ex:1}));
-  s.models.push({id:'hsm',name:'HSM-D2001A1'});s.racks.find(r=>r.name==='A1').models=['hsm'];
-  const P=(name,ms,...ls)=>{const id='p'+s.parts.length;s.parts.push({id,name,models:ms.map(i=>'m'+i),note:'',ex:1});ls.forEach(([r,k,c],i)=>s.places.push({id:id+'-'+i,part:id,rack:r,shelf:r+'/'+k,cell:c}))};
-  P('배수펌프',[0,1],['B2',1,1],['J3',0,0]);P('급수밸브',[0],['B2',2,0]);P('도어 고무패킹',[0],['fl1',0,0]);P('드럼 벨트',[0,1],['F2',1,0]);
-  P('건조 히터',[1],['C4',1,0]);P('먼지 필터',[1],['C4',2,1]);P('냉각팬 모터',[2],['A5',1,1]);P('컴프레서',[2],['K2',0,0]);P('온도 센서',[2],['G1',2,0]);
-  P('전원 코드',[0,1,2],['E2',2,1]);P('수평 조절 다리',[0,1]);
   return s;
 }
 function fromOld(o){const Z={in:'실내1',out:'실외'};return{...o,zones:['out','in'].map(k=>({id:k,name:Z[k],...o.zones[k]})),racks:o.racks.map(r=>({kind:'rack',models:[],...r}))}}
-const old=()=>{try{const o=JSON.parse(localStorage.getItem(OLD));return o?.racks?o:null}catch{return null}};
+/* 저장: 앱에서는 앱 안의 파일(원본) + 브라우저 저장소(사본), 웹에서는 브라우저 저장소 */
+const APP=window.PartsApp,tell=m=>APP.postMessage(m);
 let S,undo=[];
-try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
-if(!S?.racks)S=sample();
+const num=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.max(a,Math.min(b,v)):d},str=(v,n=200)=>typeof v==='string'?v.slice(0,n):typeof v==='number'?String(v):'';
+function check(o){ // 불러온 내용을 검사해서 쓸 수 있는 모양으로. 아니면 null
+  try{
+    if(o?.zones&&!Array.isArray(o.zones))o=fromOld(o);
+    const L=k=>{if(!Array.isArray(o[k]))throw 0;return o[k].filter(x=>x&&x.id!=null)};
+    const ids=v=>Array.isArray(v)?v.map(x=>str(x)):[],ex=x=>x.ex?{ex:1}:{};
+    const z=L('zones').map(q=>({id:str(q.id),name:str(q.name,12)||'장소',w:num(q.w,120,20,2000),h:num(q.h,90,20,2000)}));if(!z.length)return null;
+    const models=L('models').map(m=>({id:str(m.id),name:str(m.name),...ex(m)})),mid=new Set(models.map(m=>m.id)),ms=v=>ids(v).filter(i=>mid.has(i));
+    const zid=new Set(z.map(q=>q.id));
+    const racks=L('racks').map(q=>({id:str(q.id),kind:['rack','floor','mark','door'].includes(q.kind)?q.kind:'rack',name:str(q.name,40)||'?',zone:zid.has(str(q.zone))?str(q.zone):z[0].id,x:num(q.x,10,0,2000),y:num(q.y,10,0,2000),len:num(q.len,10,3,400),dep:num(q.dep,8,3,400),rot:num(q.rot,0,0,360),note:str(q.note,1000),models:ms(q.models),between:ids(q.between),shelves:(Array.isArray(q.shelves)?q.shelves:[]).filter(h=>h&&h.id!=null).map(h=>({id:str(h.id),cells:Math.round(num(h.cells,1,1,8))})),...ex(q)}));
+    const parts=L('parts').map(q=>({id:str(q.id),name:str(q.name),note:str(q.note,1000),models:ms(q.models),...ex(q)})),pid=new Set(parts.map(q=>q.id)),sh=new Map(racks.flatMap(q=>q.shelves.map(h=>[q.id+'\n'+h.id,h.cells])));
+    const places=L('places').map(l=>({id:str(l.id),part:str(l.part),rack:str(l.rack),shelf:str(l.shelf),cell:Math.round(num(l.cell,0,0,7))})).filter(l=>pid.has(l.part)&&l.cell<sh.get(l.rack+'\n'+l.shelf));
+    return{zones:z,racks,parts,places,models,savedAt:num(o.savedAt,0,0,9e15),backupAt:num(o.backupAt,0,0,9e15)};
+  }catch{return null}
+}
+const parse=t=>{try{return check(JSON.parse(t))}catch{return null}};
+const local=()=>{try{return parse(localStorage.getItem(KEY))}catch{return null}};
+S=APP?layout():local()||layout();
 const U={zone:S.zones[0].id,edit:false,sedit:false,group:false,rack:null,sel:null,model:'',q:'',carry:null,zoom:1,un:false,flash:null};
 const by=(k,id)=>S[k].find(x=>x.id===id);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
+function save(){S.savedAt=Date.now();const t=JSON.stringify(S);let ok=false;try{localStorage.setItem(KEY,t);ok=true}catch{}if(APP){tell('save:'+t);ok=true}return ok}
+window.partsSaved=ok=>{if(!ok)toast('휴대폰에 저장하지 못했어요. 저장 공간을 확인해 주세요.')};
+window.partsLoad=t=>{const a=t?parse(t):null,b=local();S=[a,b].filter(Boolean).sort((x,y)=>y.savedAt-x.savedAt)[0]||layout();U.zone=S.zones[0].id;if(!a||a.savedAt!==S.savedAt)tell('save:'+JSON.stringify(S));render()};
 let tt;
 function toast(msg,canUndo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${canUndo?'<button data-a="undo">되돌리기</button>':'<span></span>'}`;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 function commit(msg,fn){undo.push(JSON.stringify(S));if(undo.length>50)undo.shift();fn();const ok=save();render();toast(ok?msg:msg+' (이 브라우저에는 저장되지 않아요)',true)}
@@ -183,8 +198,8 @@ function render(){
   const c=$('#carry');c.hidden=!U.carry;
   if(U.carry)c.innerHTML=`<span><b>${esc(by('parts',U.carry.part).name)}</b> 놓을 ${U.rack?(by('racks',U.rack).kind==='floor'?'바닥을':'칸을'):'렉이나 바닥을'} 누르세요</span><button data-a="drop">취소</button>`;
   document.body.classList.toggle('moving',!!U.carry);document.body.classList.toggle('finding',finding());document.body.classList.toggle('edit',U.edit);document.body.classList.toggle('opened',!!U.rack);
-  const ex=['parts','models','racks'].some(k=>S[k].some(x=>x.ex));
-  $('#foot').innerHTML=`<span>${ex?'부품 이름과 세탁기·건조기·냉장고 제품, A2–A3 사이 바닥은 예시예요. ':''}시안이라 바꾼 내용은 이 브라우저에만 저장돼요.</span>${ex?'<button data-a="noex">예시 부품만 지우기</button>':''}<button data-a="sample">처음 상태로</button>${old()?'<button data-a="old">이전 시안 내용 불러오기</button>':''}`;
+  const ex=['parts','models','racks'].some(k=>S[k].some(x=>x.ex)),late=S.parts.some(p=>!p.ex)&&Date.now()-S.backupAt>7*864e5;
+  $('#foot').innerHTML=`<span>${APP?'바꾼 내용은 이 휴대폰에 자동으로 저장돼요.':'바꾼 내용은 이 브라우저에만 저장돼요.'}${late?S.backupAt?' 백업한 지 일주일이 넘었어요.':' 아직 백업한 적이 없어요.':''}</span>${late?'<button data-a="backup">지금 백업하기</button>':''}${ex?'<button data-a="noex">예시 부품만 지우기</button>':''}`;
   
   drawMap();U.rack?drawRack():drawList();
 }
@@ -338,6 +353,31 @@ function modelForm(){
   <label class="f" style="margin-top:12px">새 제품<input id="md-new" name="+" placeholder="예: 식기세척기 DW-12"></label>${acts()}`,d=>{dlg.close();commit('제품 목록을 저장했어요',()=>{S.models.forEach(m=>{const v=d.get(m.id)?.trim();if(v&&v!==m.name){m.name=v;delete m.ex}});const n=d.get('+').trim();if(n&&!S.models.some(m=>m.name===n))S.models.push({id:uid(),name:n})})});
 }
 
+/* ---------- 백업 ---------- */
+const stamp=(t=Date.now())=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+const count=o=>`렉 ${o.racks.filter(r=>r.kind==='rack').length}개, 부품 ${o.parts.length}개, 제품 ${o.models.length}개`;
+function backupForm(){
+  open(`<h2>백업</h2><p class="hint" style="margin:-8px 0 14px">지금 ${count(S)}. ${S.backupAt?'마지막 백업 '+stamp(S.backupAt):'아직 백업한 적이 없어요.'}</p>
+  <h3>내보내기</h3><div class="col">${APP?'<button type="button" class="main" data-a="share">백업 파일 저장 (내 파일·드라이브·카톡)</button>':''}<button type="button" data-a="copy">백업 내용을 글로 복사</button></div>
+  <h3>불러오기</h3><div class="col"><label class="file">백업 파일 고르기<input id="bk-file" type="file" accept=".json,application/json,text/plain" aria-label="백업 파일 고르기"></label>${APP?'<button type="button" data-a="autos">자동 백업에서 고르기</button>':''}<textarea id="bk-text" aria-label="복사한 백업 내용" placeholder="복사한 백업 내용을 여기에 붙여넣기"></textarea><button type="button" data-a="paste">붙여넣은 내용 불러오기</button></div>
+  <div class="acts"><button type="button" class="bad" data-a="reset">처음 배치로 되돌리기</button><button type="button" data-a="x">닫기</button></div>`);
+}
+function restore(t,from){
+  const o=parse(t);if(!o){toastIn('부품 위치 앱의 백업 내용이 아니에요.');return}
+  swap(o,'이 백업을 불러올까요?',`${from||''}${o.savedAt?stamp(o.savedAt)+'에 저장된 내용이에요. ':''}${count(o)}.`,'백업을 불러왔어요');
+}
+function swap(o,q,sub,done){
+  open(`<h2>${esc(q)}</h2><p>${esc(sub)}</p><p class="hint" style="margin-bottom:14px">지금 내용(${count(S)})은 이걸로 바뀌어요.</p>${acts('','바꾸기')}`,()=>{dlg.close();const b=S.backupAt;commit(done,()=>{S={...o,backupAt:b};U.rack=U.sel=U.carry=null})});
+}
+const backed=()=>{S.backupAt=Date.now();save();render()};
+window.partsBacked=ok=>{if(ok){backed();dlg.close();toast('백업 파일을 내보냈어요')}};
+window.partsAutos=a=>{open(`<h2>자동 백업</h2><p class="hint" style="margin:-8px 0 14px">바꾼 날마다, 그날 바꾸기 전 내용을 최근 14일치 남겨 둬요.</p><div class="col">${a.map(n=>`<button type="button" data-a="auto" data-id="${esc(n)}">${esc(n)}에 바꾸기 전 내용</button>`).join('')||'<p>아직 자동 백업이 없어요.</p>'}</div><div class="acts"><button type="button" data-a="backup">뒤로</button></div>`)};
+window.partsAuto=(n,t)=>restore(t||'',`${n} 자동 백업. `);
+dlg.addEventListener('change',async e=>{if(e.target.id!=='bk-file')return;const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>2e7){toastIn('파일이 너무 커요. 백업 파일이 맞는지 확인해 주세요.');return}try{restore(await f.text())}catch{toastIn('파일을 읽지 못했어요.')}});
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch{const a=document.createElement('textarea');a.value=t;dlg.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();return ok}}
+/* 휴대폰 뒤로 가기: 열린 것부터 하나씩 닫기 */
+window.partsBack=()=>{if(dlg.open)dlg.close();else if(U.carry)A.drop();else if(U.rack)A.close();else if(U.edit)A.edit();else if(finding()||U.un){U.model='';U.q=$('#q').value='';U.un=false;render()}else return false;return true};
+
 /* ---------- 동작 ---------- */
 function go(id){const l=by('places',id),r=by('racks',l.rack);U.zone=r.zone;U.rack=r.id;U.flash=id;U.edit=false;U.sel=null;dlg.close();render();if(phone())scrollTo(0,0);document.querySelector('.box.flash')?.scrollIntoView({block:'nearest',inline:'center'})}
 function openRack(id){const r=by('racks',id);if(!r||!holds(r))return;U.zone=r.zone;U.rack=id;U.flash=null;U.edit=false;U.sel=null;render();if(phone())scrollTo(0,0)}
@@ -380,7 +420,9 @@ const A={
   delmodel(d){const m=by('models',d.id);dlg.close();commit(`${m.name}을(를) 삭제했어요. 부품은 남아 있어요.`,()=>{S.models=S.models.filter(q=>q!==m);[...S.parts,...S.racks].forEach(p=>p.models=p.models.filter(i=>i!==m.id))})},
   delzone(d){const z=by('zones',d.id);dlg.close();commit(`${z.name}을(를) 삭제했어요. 안에 있던 부품은 남겨 뒀어요.`,()=>{const ids=S.racks.filter(r=>r.zone===z.id).map(r=>r.id);S.racks=S.racks.filter(r=>r.zone!==z.id);S.places=S.places.filter(l=>!ids.includes(l.rack));S.zones=S.zones.filter(q=>q!==z)})},
   noex(){commit('예시를 지웠어요. 렉 배치는 그대로예요.',()=>{const gone=S.models.filter(m=>m.ex).map(m=>m.id);S.parts=S.parts.filter(p=>!p.ex);S.places=S.places.filter(l=>by('parts',l.part));S.models=S.models.filter(m=>!m.ex);[...S.parts,...S.racks].forEach(p=>p.models=p.models.filter(i=>!gone.includes(i)));S.racks=S.racks.filter(r=>!r.ex||S.places.some(l=>l.rack===r.id));S.racks.forEach(r=>delete r.ex)})},
-  sample(){commit('처음 상태로 돌렸어요',()=>{S=sample()})},old(){const o=old();if(o)commit('이전 시안 내용을 불러왔어요',()=>{S=fromOld(o)})},
+  backup:backupForm,share(){tell(`backup:부품위치-${stamp().replace(/[ :]/g,'-')}.json\n${JSON.stringify(S)}`)},autos(){tell('autos')},auto(d){tell('auto:'+d.id)},
+  async copy(){if(await copyText(JSON.stringify(S))){backed();dlg.close();toast('복사했어요. 메모나 카톡에 붙여넣어 보관하세요.')}else toastIn('복사하지 못했어요.')},
+  paste(){restore($('#bk-text').value.trim())},reset(){swap(layout(),'처음 배치로 되돌릴까요?','렉 38개 배치만 남고, 등록한 부품은 모두 지워져요.','처음 배치로 되돌렸어요')},
 };
 function size(k,d){const r=by('racks',U.sel),st=r.kind==='mark'?4:1,v=Math.max(3,Math.min(200,r[k]+d*st));if(v!==r[k])commit('크기를 바꿨어요',()=>{r[k]=v;clamp(r)})}
 function inside(t){const z=by('zones',t[0].zone);let a=0,b=0;for(const q of t){const[hx,hy]=half(q);a=Math.max(a,hx-q.x);b=Math.max(b,hy-q.y)}t.forEach(q=>{q.x=r1(q.x+a);q.y=r1(q.y+b)});for(const q of t){const[hx,hy]=half(q);z.w=Math.max(z.w,Math.ceil(q.x+hx));z.h=Math.max(z.h,Math.ceil(q.y+hy))}}
@@ -441,6 +483,6 @@ document.addEventListener('touchmove',e=>{
 document.addEventListener('touchend',e=>{if(Z&&e.touches.length<2){Z=null;mute=Date.now()+300;drawMap()}});
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.box'))e.preventDefault()});
 addEventListener('resize',sizeText);document.fonts?.ready.then(sizeText);
-render();
+if(APP)tell('load');else{const l=document.createElement('link');l.rel='stylesheet';l.href='https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css';document.head.append(l);render()}
 }
 </script></body></html>

@@ -1,7 +1,7 @@
 # 이 저장소의 앱들
 
 - `as-repair/` — 가전 AS 수리내역 기록 웹앱 (서버 없이 기기 저장, 자세한 내용은 `as-repair/README.md`)
-- `parts-finder/` — 부품 위치 찾기 앱 **시안** (렉 배치도 · 선반 정면도, 혼자 쓰는 용도, 브라우저에만 저장, `index.html` 하나)
+- `parts-finder/` · `parts-app/` — 부품 위치 찾기 안드로이드 앱 (화면 · 앱 껍데기, 자세한 내용은 `parts-app/README.md`)
 
 # 약물 검색 사전 - 브라우저에서 APK 빌드
 
