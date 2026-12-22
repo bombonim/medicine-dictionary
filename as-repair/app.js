@@ -1112,7 +1112,7 @@ async function renderReport(id, isNew) {
       ${it.status === 'done' && !it.shipped ? (it.happyCall
           ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}${it.costType ? ` · 수리비 <b>${costName(it)}</b>` : ''}<br><small>${needsPay(it) ? '입금이 확인되면 출고할 수 있어요. 출고 탭 <b>입금 대기</b>에 있어요.' : '출고 탭으로 넘어갔어요.'}</small></div>
              ${!can('happy') || (it.paid && !can('pay')) ? '' : `<button class="btn btn-ghost btn-block" data-act="happy-undo" data-id="${it.id}">해피콜 완료 취소</button>`}`
-          : !can('happy') ? `<div class="banner">📞 <b>해피콜 대기 중</b><br><small>해피콜 담당자가 수리비를 정하고 해피콜을 하면 출고 탭으로 넘어가요.</small></div>`
+          : !can('happy') ? `<div class="banner warn">📞 <b>해피콜 대기 중</b><br><small>해피콜 담당자가 수리비를 정하고 해피콜을 하면 출고 탭으로 넘어가요.</small></div>`
           : `<section class="card happy-card" id="sec-cost">
                <div class="label">수리비 <em class="req">필수</em></div>
                <div class="seg" id="cost-seg">${costSeg(it)}</div>
