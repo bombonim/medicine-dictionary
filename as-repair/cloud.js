@@ -186,6 +186,13 @@ const Cloud = (() => {
     } catch (e) {
       if (isNetErr(e)) { setOnline(false); return { status: 'queued' }; }
       if (/closed/.test(e.message || '')) { emit('closed'); return { status: 'queued' }; }
+      // 입금 확인 권한 없이 입금 칸을 바꾸려 하면 서버가 거절함 → 서버에 있던 내용으로 되돌림
+      if (/no_pay/.test(e.message || '')) {
+        await DB.outbox.remove(id);
+        try { const srv = JSON.parse(base.get(id) || 'null'); if (srv) replaceLocal(state, id, { ...srv, _v: v }); } catch {}
+        emit('change', { type: 'resync' });
+        return { status: 'denied' };
+      }
       throw e;
     }
     if (!online) setOnline(true);

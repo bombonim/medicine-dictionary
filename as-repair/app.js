@@ -6,7 +6,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => ymd(new Date());
+// 날짜 · 시각은 휴대폰 시간대와 상관없이 한국 시간(KST)으로 셈
+// kNow(ms): 그 순간의 한국 시각이 '로컬 시각 칸'(getDate · getHours …)에 들어 있는 Date
+const kNow = (ms = Date.now()) => new Date(ms + (540 + new Date(ms).getTimezoneOffset()) * 60000);
+const today = () => ymd(kNow());
 const won = n => (Number(n) || 0).toLocaleString('ko-KR');
 const korDate = s => {
   if (!s) return '';
@@ -242,14 +245,16 @@ const afterHappy = it => it.status === 'done' && it.happyCall && !it.shipped;
 const shipWaiting = () => state.items.filter(it => afterHappy(it) && !needsPay(it));
 const payWaiting = () => state.items.filter(it => afterHappy(it) && needsPay(it));
 const PAY_LATE = 5;   // 입금 대기 며칠째부터 빨갛게
-const daysAgo = iso => { if (!iso) return 0; const a = new Date(iso); a.setHours(0, 0, 0, 0); const b = new Date(); b.setHours(0, 0, 0, 0); return Math.max(0, Math.round((b - a) / 864e5)); };
+// 그날부터 오늘까지 지난 날수 (한국 날짜 기준)
+const kDay = iso => /^\d{4}-\d\d-\d\d$/.test(iso) ? iso : ymd(kNow(Date.parse(iso)));
+const daysAgo = iso => { if (!iso) return 0; return Math.max(0, Math.round((Date.parse(today()) - Date.parse(kDay(iso))) / 864e5)); };
 // 입고일 = 엑셀 올릴 때 고른 날짜 (묶음의 date). 예전 기록은 올린 시각의 한국 날짜
-const inDateOf = it => { const b = batchOf(it.batchId); return b ? (b.date || (b.importedAt ? kst(Date.parse(b.importedAt)).date : '')) : ''; };
+const inDateOf = it => { const b = batchOf(it.batchId); return b ? (b.date || (b.importedAt ? kDay(b.importedAt) : '')) : ''; };
 const IN_STALE = 7;   // 입고에 며칠째 남아 있으면 경고
 const daysSinceDate = d => d ? daysAgo(d + 'T00:00:00') : 0;
 const dayName = d => { const n = daysSinceDate(d); return !d ? '날짜 모름' : n === 0 ? `오늘 · ${shortDate(d)}` : n === 1 ? `어제 · ${shortDate(d)}` : shortDate(d); };
-const payWaitText = it => { const d = daysAgo(it.happyCallAt); return d ? `입금 대기 ${d}일째` : '입금 대기 · 오늘'; };
-const stageLabel = it => (it.shipped ? '출고 완료' : STAGES[stage(it)].label);
+const payWaitText = it => { const d = daysAgo(it.happyCallAt); return d ? `입금 대기 · ${d}일 지남` : '입금 대기 · 오늘'; };
+const stageLabel = it => (it.shipped ? '출고 완료' : afterHappy(it) && needsPay(it) ? '입금 대기' : STAGES[stage(it)].label);
 
 function updateCounts() {
   let inn = 0, todo = 0, done = 0;
@@ -257,7 +262,9 @@ function updateCounts() {
   $('#cnt-in').textContent = inn || '';
   $('#cnt-todo').textContent = todo || '';
   $('#cnt-done').textContent = done || '';
-  $('#cnt-ship').textContent = shipWaiting().length || '';
+  const sw = shipWaiting().length, pw = can('pay') ? payWaiting().length : 0;
+  $('#cnt-ship').textContent = pw ? `${sw}+${pw}` : sw || '';
+  $('#cnt-ship').title = pw ? `오늘 출고 ${sw}건 · 입금 대기 ${pw}건` : '';
 }
 
 // ───────────────────────── 화면 공통 ─────────────────────────
@@ -483,13 +490,13 @@ function itemCard(it, act = 'open') {
     + (st === 'done' && res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : `<span class="badge tone-${STAGES[st].tone}">${STAGES[st].label}</span>`)
     + (it.shipped ? `<span class="badge tone-gray">📦 출고</span>`
       : st === 'done' && it.happyCall && needsPay(it) ? `<span class="badge ${daysAgo(it.happyCallAt) >= PAY_LATE ? 'tone-urgent' : 'tone-warn'}">💳 ${payWaitText(it)}</span>`
-      : st === 'done' && it.happyCall && it.costType === 'paid' ? `<span class="badge tone-accent">💳 입금 확인</span>`
+      : st === 'done' && it.happyCall && it.costType === 'paid' ? `<span class="badge tone-accent">💳 입금 완료</span>`
       : st === 'done' && it.happyCall ? `<span class="badge tone-accent">📞 해피콜 완료</span>` : '');
   const meta = it.shipped
     ? `<span>${shortDate(it.shipDate)} 출고${it.costType ? ' · ' + (it.costType === 'paid' ? '유상' : '무상') : ''}</span>`
     : st === 'done'
       ? `<span>${shortDate(it.repairDate)} 수리${it.tech ? ' · ' + esc(it.tech) : ''}</span>`
-      : `<span>${b ? esc(b.label) : ''}${it.seq ? ` · ${it.seq}번` : ''}</span>`;
+      : `<span>${[b ? esc(b.label) : '', it.seq ? `${it.seq}번` : ''].filter(Boolean).join(' · ')}</span>`;
   return `
     <button class="card item-card st-${st}${urgent ? ' urgent' : ''}" data-act="${act}" data-id="${it.id}">
       <div class="card-top"><span class="badges">${badge}</span>${meta}</div>
@@ -547,7 +554,7 @@ function renderList(kind) {
       </div>
       ${kind === 'done' ? (doneDates.length ? `
         <select id="date-sel" class="select" aria-label="수리한 날짜">
-          ${doneDates.map(d => `<option value="${d.date}" ${state.doneDate === d.date ? 'selected' : ''}>${d.date ? korDate(d.date) : '날짜 없음'} (${d.n}건)</option>`).join('')}
+          ${doneDates.map(d => `<option value="${esc(d.date)}" ${state.doneDate === d.date ? 'selected' : ''}>${d.date ? korDate(d.date) : '날짜 없음'} (${d.n}건)</option>`).join('')}
         </select>` : '') : kind === 'in' ? inDateSelect() : batches.length > 1 ? `
         <select id="batch-sel" class="select" aria-label="입고 묶음">
           <option value="all">모든 입고 (${batches.length}개 묶음)</option>
@@ -581,7 +588,7 @@ function inDateSelect() {
   const total = ds.reduce((a, d) => a + d.n, 0);
   return `<select id="in-date-sel" class="select" aria-label="입고일">
       <option value="all">모든 날짜 (${total}건)</option>
-      ${ds.map(d => `<option value="${d.date}" ${state.inDate === d.date ? 'selected' : ''}>${dayName(d.date)} 입고 (${d.n}건)</option>`).join('')}
+      ${ds.map(d => `<option value="${esc(d.date)}" ${state.inDate === d.date ? 'selected' : ''}>${dayName(d.date)} 입고 (${d.n}건)</option>`).join('')}
     </select>`;
 }
 
@@ -595,7 +602,7 @@ function renderCards(kind) {
   const base = state.items.filter(it => (kind === 'done' ? it.status === 'done' && (it.repairDate || '') === state.doneDate : tabOf(it) === kind))
     .filter(it => kind === 'done' || kind === 'in' || state.batch === 'all' || it.batchId === state.batch)
     // 입고: 날짜를 골랐으면 그날 것만. 검색할 때는 모든 날짜에서 찾음
-    .filter(it => kind !== 'in' || state.inDate === 'all' || state.query.trim() || inDateOf(it) === state.inDate)
+    .filter(it => kind !== 'in' || state.inDate === 'all' || state.query.trim() || it.urgent || inDateOf(it) === state.inDate)
     .filter(it => matches(it, state.query.trim()));
   let f = 'all';
   if (kind !== 'done') {
@@ -612,11 +619,17 @@ function renderCards(kind) {
     ? list.sort((a, b) => (b.repairDate || '').localeCompare(a.repairDate || '') || (b.doneAt || '').localeCompare(a.doneAt || ''))
     : urgentFirst(sortItems(list));
   const el = $('#cards');
-  if (!list.length) {
+  if (!list.length && !(kind === 'in' && state.inDate !== 'all' && !state.query.trim())) {
     el.innerHTML = `<div class="empty">${state.query ? `“${esc(state.query)}”에 맞는 제품이 없어요.` : kind === 'done' ? '아직 수리를 끝낸 제품이 없어요.' : kind === 'in' ? '정보를 넣을 입고 제품이 없어요. 👍' : '수리 대기 제품이 없어요. 👍'}</div>`;
     return;
   }
-  if (kind === 'in') { el.innerHTML = inGroupsHTML(list); return; }
+  if (kind === 'in') {
+    const others = state.inDate === 'all' || state.query.trim() ? 0
+      : state.items.filter(it => tabOf(it) === 'in' && !it.urgent && inDateOf(it) !== state.inDate).length;
+    el.innerHTML = inGroupsHTML(list)
+      + (others ? `<button class="btn btn-ghost btn-lg btn-block" data-act="in-all">다른 날짜에 ${others}건 더 있어요<small>눌러서 모든 날짜 보기</small></button>` : '');
+    return;
+  }
   el.innerHTML = (kind === 'done' ? `<h3 class="group-title">${state.doneDate ? korDate(state.doneDate) : '날짜 없음'} 수리 완료 <b>${list.length}</b>건</h3>` : '')
     + list.map(it => itemCard(it)).join('');
 }
@@ -632,7 +645,7 @@ function inGroupsHTML(list) {
   [...days].sort((a, b) => (b[0] || '0').localeCompare(a[0] || '0')).forEach(([d, xs]) => {
     const n = daysSinceDate(d);
     const stale = d && n >= IN_STALE;
-    html += `<h3 class="group-title${stale ? ' stale' : ''}">${dayName(d)} 입고 <b>${xs.length}</b>건${stale ? ` <span class="stale-note">⚠ ${n}일째 입고에 남아 있어요</span>` : ''}</h3>`
+    html += `<h3 class="group-title${stale ? ' stale' : ''}">${dayName(d)} 입고 <b>${xs.length}</b>건${stale ? ` <span class="stale-note">⚠ 입고한 지 ${n}일 지났어요</span>` : ''}</h3>`
       + xs.map(it => itemCard(it)).join('');
   });
   return html;
@@ -831,7 +844,7 @@ function parseMfg(d) {
   if (d.length !== 4) return '';
   const yy = +d.slice(0, 2), mm = +d.slice(2);
   if (mm < 1 || mm > 12) return '';
-  const now = new Date();
+  const now = kNow();
   let y = 2000 + yy;
   if (y > now.getFullYear()) {
     if (yy < 70) return '';   // 예: 27.01 → 아직 안 온 해라 잘못 넣은 것
@@ -998,7 +1011,14 @@ async function complete() {
     return;
   }
   cur.parts = cur.parts.filter(p => p.name.trim());
-  cur.status = cur.result === 'parts' ? 'hold' : 'done';
+  const nextStatus = cur.result === 'parts' ? 'hold' : 'done';
+  if (nextStatus !== 'done' && (cur.happyCall || cur.shipped)) {
+    if (cur.paid && !can('pay')) return tell('바꿀 수 없어요', '입금 확인이 끝난 제품이에요.<br>입금 확인 권한이 있는 사람에게 부탁해 주세요.');
+    const done = [cur.happyCall && '해피콜', cur.paid && '입금 확인', cur.shipped && '출고'].filter(Boolean).join(' · ');
+    if (!await ask('부품 대기로 바꿀까요?', { ok: '네, 바꾸기', danger: true, sub: `이미 <b>${done}</b>까지 끝난 제품이에요.<br>바꾸면 이 기록이 지워지고 <b>수리 대기</b>로 돌아가요.<br>부품을 받아 다시 수리 완료하면 해피콜부터 다시 해요.` })) return;
+    Object.assign(cur, { happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '', shipped: false, shipDate: '', shippedAt: '' });
+  }
+  cur.status = nextStatus;
   cur.repairDate = cur.repairDate || today();
   cur.doneAt = cur.doneAt || new Date().toISOString();
   if (!cur.tech) cur.tech = Settings.data.tech;
@@ -1053,7 +1073,7 @@ function reportHTML(it, urls = []) {
 const costName = it => (it.costType === 'paid' ? '유상' : it.costType === 'free' ? '무상' : '');
 const costSeg = it => [['free', '무상'], ['paid', '유상']].map(([k, l]) =>
   `<button class="${it.costType === k ? 'on' : ''}" data-act="cost-pick" data-id="${it.id}" data-k="${k}" aria-pressed="${it.costType === k}">${l}</button>`).join('');
-const fmtWhen = iso => { if (!iso) return ''; const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtWhen = iso => { if (!iso) return ''; const d = kNow(Date.parse(iso)); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 async function renderReport(id, isNew) {
   const it = state.items.find(x => x.id === id);
@@ -1070,7 +1090,7 @@ async function renderReport(id, isNew) {
       ${unfinished ? `<div class="banner warn">아직 <b>작성 완료</b>를 누르지 않은 기록이에요.</div>` : ''}
       ${it.status === 'done' && !it.shipped ? (it.happyCall
           ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}${it.costType ? ` · 수리비 <b>${costName(it)}</b>` : ''}<br><small>${needsPay(it) ? '입금이 확인되면 출고할 수 있어요. 출고 탭 <b>입금 대기</b>에 있어요.' : '출고 탭으로 넘어갔어요.'}</small></div>
-             <button class="btn btn-ghost btn-block" data-act="happy-undo" data-id="${it.id}">해피콜 완료 취소</button>`
+             ${it.paid && !can('pay') ? '' : `<button class="btn btn-ghost btn-block" data-act="happy-undo" data-id="${it.id}">해피콜 완료 취소</button>`}`
           : `<section class="card happy-card" id="sec-cost">
                <div class="label">수리비 <em class="req">필수</em></div>
                <div class="seg" id="cost-seg">${costSeg(it)}</div>
@@ -1266,9 +1286,12 @@ function renderImport() {
     </div>`;
   const bd = $('#batch-date'), bl = $('#batch-label');
   bl.addEventListener('input', () => { pi.label = bl.value; });
-  bd.addEventListener('change', () => {
+  bd.addEventListener('change', async () => {
     const was = `${shortDate(pi.date || today())} 입고`;
-    pi.date = bd.value && bd.value <= today() ? bd.value : today();
+    let v = bd.value || today();
+    if (v > today()) { toast('입고일은 오늘보다 뒤일 수 없어요. 오늘로 바꿨어요.', 'bad'); v = today(); }
+    else if (daysAgo(v) > 30 && !await ask(`${korDate(v)} 입고가 맞나요?`, { ok: '네, 맞아요', cancel: '다시 고를게요', sub: `오늘보다 ${daysAgo(v)}일 전이에요. 날짜를 잘못 고르지 않았는지 확인해 주세요.` })) v = pi.date || today();
+    pi.date = v;
     bd.value = pi.date;
     if (!pi.label || pi.label === was) { pi.label = ''; bl.value = `${shortDate(pi.date)} 입고`; }
   });
@@ -1306,7 +1329,7 @@ async function doImport() {
   } catch (e) {
     console.error(e);
     importing = false;
-    if (btn) { btn.disabled = false; btn.textContent = '추가하기'; }
+    if (btn) { btn.disabled = false; btn.textContent = `${pi.fresh.length}건 추가하기`; }
     return tell('서버에 올리지 못했어요.', esc(e.message || '') + '<br>인터넷 연결을 확인하고 다시 해 주세요.');
   }
   importing = false;
@@ -1347,7 +1370,7 @@ async function addSample() {
   saveModels();
   const b = { id: uid(), label: '연습용 예시', fileName: '', importedAt: new Date().toISOString(), date: today(), sample: true };
   const t = today();
-  const y = ymd(new Date(Date.now() - 864e5));
+  const y = ymd(kNow(Date.now() - 864e5));
   const tech = Settings.data.tech || '김기사';
   const rows = [
     [{ name: '김*수', phone4: '3821', model: 'WM-T21A 세탁기', symptom: '탈수할 때 소리가 크고 멈춤', urgent: true }],
@@ -1394,10 +1417,10 @@ async function exportExcel() {
   if (!list.length) return tell('내보낼 기록이 없어요.');
   list = sortItems(list);
   const extraKeys = [...new Set(list.flatMap(it => Object.keys(it.extra || {})))];
-  const headers = ['입고 묶음', '순번', ...extraKeys, '긴급', '고객명', '연락처', '모델명', '접수 증상', '진행 상태',
+  const headers = ['입고 묶음', '입고일', '순번', ...extraKeys, '긴급', '고객명', '연락처', '모델명', '접수 증상', '진행 상태',
     '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '중고 부품', '수리 횟수', '고객 과실', '수리일', '담당 기사', '메모', '사진 수', '해피콜', '출고일', '유/무상', '입금 확인일'];
   const rows = list.map(it => [
-    batchOf(it.batchId)?.label || '', it.seq || '',
+    batchOf(it.batchId)?.label || '', inDateOf(it), it.seq || '',
     ...extraKeys.map(k => it.extra?.[k] || ''),
     it.urgent ? '긴급' : '',
     it.name, it.phone4 ? `***-${it.phone4}-****` : '', it.model, it.symptom, stageLabel(it),
@@ -1410,10 +1433,10 @@ async function exportExcel() {
     partsText(it, true, ', ', false),
     countName(it.repairCount), faultName(it.fault),
     it.repairDate, it.tech, it.memo, (it.photos || []).length || '',
-    it.happyCall ? (it.happyCallAt || '').slice(0, 10) : '',
+    it.happyCall && it.happyCallAt ? kDay(it.happyCallAt) : '',
     it.shipped ? it.shipDate : '',
     it.costType === 'free' ? '무상' : it.costType === 'paid' ? '유상' : '',
-    it.paid ? (it.paidAt || '').slice(0, 10) : '',
+    it.paid && it.paidAt ? kDay(it.paidAt) : '',
   ]);
   try {
     toast('엑셀 파일을 만드는 중이에요…');
@@ -1585,7 +1608,7 @@ function renderShipCards() {
   const tabs = [['today', '오늘 출고', ready.length], ['pay', '입금 대기', pay.length], ['done', '출고 완료', doneToday.length]];
   const lateN = pay.filter(it => daysAgo(it.happyCallAt) >= PAY_LATE).length;
   $('#ship-tabs').innerHTML = tabs.map(([k, l, n]) =>
-    `<button class="${chip === k && !qq ? 'on' : ''}${k === 'pay' && lateN ? ' late' : ''}" data-act="ship-chip" data-k="${k}" aria-pressed="${chip === k}">${l}<b>${n}</b></button>`).join('');
+    `<button class="${chip === k && !qq ? 'on' : ''}${k === 'pay' && lateN ? ' late' : ''}" data-act="ship-chip" data-k="${k}" aria-pressed="${chip === k && !qq}">${l}<b>${n}</b></button>`).join('');
   const cards = list => list.map(it => itemCard(it, 'open-ship')).join('');
   let html = '';
   if (qq) {
@@ -1597,7 +1620,7 @@ function renderShipCards() {
     html = `<p class="ship-hint">무상은 해피콜이 끝나면, 유상은 입금이 확인되면 여기로 와요.<br>송장을 받으면 위 검색칸에 이름이나 연락처 4자리를 넣어 찾으세요.</p>`;
     html += ready.length ? cards(ready) : `<div class="empty">오늘 출고할 제품이 없어요.</div>`;
   } else if (chip === 'pay') {
-    html = `<p class="ship-hint">유상 수리만 여기 있어요. ${can('pay') ? '제품을 눌러 <b>입금 확인</b>을 하면 오늘 출고로 넘어가요.' : '입금 확인은 권한을 받은 사람이 하고, 확인되면 오늘 출고로 넘어가요.'}${lateN ? `<br><b class="danger-text">${PAY_LATE}일 넘게 기다린 제품이 ${lateN}건 있어요.</b>` : ''}</p>`;
+    html = `<p class="ship-hint">유상 수리만 여기 있어요. ${can('pay') ? '제품을 눌러 <b>입금 확인</b>을 하면 오늘 출고로 넘어가요.' : '입금 확인은 권한을 받은 사람이 하고, 확인되면 오늘 출고로 넘어가요.'}${lateN ? `<br><b class="danger-text">${PAY_LATE}일 이상 기다린 제품이 ${lateN}건 있어요.</b>` : ''}</p>`;
     html += pay.length ? cards(pay) : `<div class="empty">입금을 기다리는 제품이 없어요.</div>`;
   } else {
     const list = state.shipAll ? shipped.slice(0, 200) : doneToday;
@@ -1668,7 +1691,7 @@ const doneRecords = tech => state.items.filter(it => it.status === 'done' && it.
 const modelName = m => (modelInfo(m) || { model: m || '모델 없음' }).model;
 
 function periodSummary(list) {
-  const t = today(), ws = ymd(weekStart(new Date())), mo = t.slice(0, 7);
+  const t = today(), ws = ymd(weekStart(kNow())), mo = t.slice(0, 7);
   return {
     today: list.filter(it => it.repairDate === t).length,
     week: list.filter(it => it.repairDate >= ws && it.repairDate <= t).length,
@@ -1679,14 +1702,14 @@ function periodSummary(list) {
 const inPeriod = (it, p) => {
   const t = today();
   if (p === 'today') return it.repairDate === t;
-  if (p === 'week') return it.repairDate >= ymd(weekStart(new Date())) && it.repairDate <= t;
+  if (p === 'week') return it.repairDate >= ymd(weekStart(kNow())) && it.repairDate <= t;
   if (p === 'month') return it.repairDate.startsWith(t.slice(0, 7));
   return true;
 };
 const PERIOD_NAMES = { today: '오늘', week: '이번 주', month: '이번 달', all: '전체' };
 
 function buckets(list, period, count = period === 'day' ? 14 : period === 'week' ? 12 : 12) {
-  const now = new Date();
+  const now = kNow();
   const out = [];
   for (let i = count - 1; i >= 0; i--) {
     if (period === 'day') {
@@ -1842,12 +1865,14 @@ const ACT_FIELD = {
   serial: '시리얼', noSerial: '시리얼 없음', mfg: '제조년월', accessories: '입고 부속품', noAcc: '부속품 없음',
   result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품',
   repairCount: '수리 횟수', fault: '고객 과실', costType: '수리비', cost: '금액', memo: '메모', tech: '담당 기사', repairDate: '수리일',
-  photos: '사진', status: '진행 상태', happyCall: '해피콜', happyCallBy: '해피콜 한 사람', paid: '입금 확인', paidBy: '입금 확인한 사람', shipped: '출고', shipDate: '출고일',
+  photos: '사진', status: '진행 상태', happyCall: '해피콜', happyCallBy: '해피콜 한 사람', happyCallAt: '해피콜 시각', paid: '입금 확인', paidBy: '입금 확인한 사람', paidAt: '입금 확인 시각',
+  shipped: '출고', shipDate: '출고일', shippedAt: '출고 시각', doneAt: '수리 완료 시각',
   ini: '이니셜', role: '역할', perms: '권한', label: '묶음 이름',
 };
 const ACT_REASON = { unknown_ini: '없는 이니셜', blocked: '막힌 계정', locked: '잠겨 있는 동안 시도', wrong_pin: '비밀번호 틀림', closed: '사용 시간이 아님' };
 function actVal(k, v) {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '없음';
+  if (/At$/.test(k) && typeof v === 'string' && /T\d/.test(v)) return fmtWhen(v);
   if (k === 'result') return resultOf(v)?.label || v;
   if (k === 'status') return STAGES[v]?.label || ({ wait: '입력 전' })[v] || v;
   if (k === 'costType') return v === 'paid' ? '유상' : v === 'free' ? '무상' : v;
@@ -1886,7 +1911,7 @@ function actLines(r) {
 }
 function actRow(r, withDate) {
   const [label, tone] = ACT[r.action] || [r.action, ''];
-  const d = new Date(r.at);
+  const d = kNow(Date.parse(r.at));
   const when = withDate ? fmtWhen(r.at) : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const item = r.target_id && state.items.find(x => x.id === r.target_id);
   const target = r.target ? (item && !withDate ? `<a href="#/report/${esc(r.target_id)}">${esc(r.target)}</a>` : esc(r.target)) : '';
@@ -1911,7 +1936,7 @@ async function renderActivity(date) {
   state.actDate = date;
   const who = state.actWho || '';
   $('#view').innerHTML = `<div class="empty">불러오는 중이에요…</div>`;
-  const from = new Date(date + 'T00:00:00'), to = new Date(from); to.setDate(to.getDate() + 1);
+  const from = new Date(date + 'T00:00:00+09:00'), to = new Date(from.getTime() + 864e5);
   let rows = [];
   try {
     if (!state.actStaff) state.actStaff = ((await Cloud.fn('list')).staff || []).map(x => x.ini);
@@ -2409,13 +2434,16 @@ const actions = {
   },
   'happy-undo': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (!it || it.shipped || !await ask('해피콜 완료를 취소할까요?', { ok: '취소하기', danger: true, sub: '출고 탭에서 빠지고 수리 완료에만 남아요.' })) return;
+    if (!it || it.shipped) return;
+    if (it.paid && !can('pay')) return toast('입금 확인이 끝난 제품이라 입금 확인 권한이 있는 사람만 취소할 수 있어요', 'bad');
+    if (!await ask('해피콜 완료를 취소할까요?', { ok: '취소하기', danger: true, sub: `출고 탭에서 빠지고 수리 완료에만 남아요.${it.paid ? '<br><b>입금 확인 기록도 함께 지워져요.</b>' : ''}` })) return;
     Object.assign(it, { happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '' });
     await saveItem(it);
     toast('해피콜 완료를 취소했어요');
     route();
   },
-  'ship-chip': el => { state.shipChip = el.dataset.k; state.shipAll = false; renderShipList(); },
+  'in-all': () => { state.inDate = 'all'; renderList('in'); },
+  'ship-chip': el => { state.shipChip = el.dataset.k; state.shipAll = false; state.query = ''; renderShipList(); },
   'ship-more': () => { state.shipAll = true; renderShipCards(); },
   pay: async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
@@ -2447,7 +2475,7 @@ const actions = {
   },
   unship: async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
-    if (!it || !await ask('출고를 취소할까요?', { ok: '출고 취소', danger: true, sub: '다시 “출고 기다리는 제품”으로 돌아가요.' })) return;
+    if (!it || !await ask('출고를 취소할까요?', { ok: '출고 취소', danger: true, sub: '다시 <b>오늘 출고</b>로 돌아가요.' })) return;
     Object.assign(it, { shipped: false, shipDate: '', shippedAt: '' });
     await saveItem(it);
     toast('출고를 취소했어요');
@@ -2735,6 +2763,9 @@ function setNet({ online, pending } = {}) {
 
 Cloud.hooks.cur = () => cur;
 Cloud.on('status', setNet);
+// 하단 '입고' 탭을 다시 누르면 고른 날짜를 풀고 모든 날짜를 보여 줌
+document.addEventListener('click', e => { if (e.target.closest('#tabbar a[data-tab=in]')) state.inDate = 'all'; }, true);
+
 Cloud.on('change', ev => {
   if (ev.type === 'resync') { syncNow().then(() => refreshView()); return; }
   if (ev.type === 'setting') {
@@ -2762,7 +2793,7 @@ Cloud.on('conflict', ({ id, by, lost }) => {
   if (!fresh) return;
   const show = () => {
   if (lost.length) {
-    const names = { serial: '시리얼', noSerial: '시리얼', mfg: '제조년월', accessories: '부속품', noAcc: '부속품', result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품', repairCount: '수리 횟수', fault: '고객 과실', photos: '사진', memo: '메모', status: '진행 상태', costType: '수리비', happyCall: '해피콜', paid: '입금 확인', shipped: '출고' };
+    const names = { serial: '시리얼', noSerial: '시리얼', mfg: '제조년월', accessories: '부속품', noAcc: '부속품', result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품', repairCount: '수리 횟수', fault: '고객 과실', photos: '사진', memo: '메모', status: '진행 상태', costType: '수리비', happyCall: '해피콜', happyCallAt: '해피콜', happyCallBy: '해피콜', paid: '입금 확인', paidAt: '입금 확인', paidBy: '입금 확인', shipped: '출고', shipDate: '출고', shippedAt: '출고' };
     const list = [...new Set(lost.map(k => names[k] || k))].join(', ');
     tell(`${esc(by || '다른 분')}님이 같은 칸을 먼저 고쳤어요`, `<b>${esc(list)}</b> 칸은 ${esc(by || '다른 분')}님 내용으로 바뀌었어요. 다른 칸은 내 내용과 합쳤어요.`);
   } else toast(`${by || '다른 분'}님 수정 내용과 합쳤어요`);
