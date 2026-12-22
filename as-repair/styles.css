@@ -594,3 +594,12 @@ body.closed { overflow: hidden; }
 .act-lines { margin-top: .2rem; font-size: .9rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .act-ip { margin-top: .2rem; font-size: .75rem; color: var(--ink-3); }
 .modal .act-list { max-height: 60vh; overflow: auto; margin: .5rem -1rem; }
+
+/* 출고 탭: 오늘 출고 · 입금 대기 · 출고 완료 */
+.ship-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.ship-tabs button { min-height: 64px; border: 2px solid var(--line); border-radius: 14px; background: #fff; font-weight: 800; font-size: 1.02rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; line-height: 1.2; color: var(--ink); }
+.ship-tabs button b { font-size: 1.3rem; }
+.ship-tabs button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.ship-tabs button.late:not(.on) { border-color: var(--bad); color: var(--bad); }
+.list-tools .ship-tabs { grid-column: 1 / -1; }
+.ship-hint { grid-column: 1 / -1; margin: .2rem 0 0; font-size: .95rem; color: var(--ink-2); line-height: 1.5; }

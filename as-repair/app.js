@@ -156,6 +156,8 @@ const state = {
   mePeriod: 'day',     // 마이페이지 그래프: day | week | month
   teamPeriod: 'month', // 기사별 비교: today | week | month | all
   batch: 'all',
+  shipChip: 'today', // 출고 탭: today | pay | done
+  shipAll: false,
   filters: { in: 'all', todo: 'all' },
   pendingImport: null,
 };
@@ -197,7 +199,7 @@ function blankItem(fields) {
     result: '', causes: [], actions: [], actionNote: '', parts: [], repairCount: '', fault: '', costType: '', cost: 0,
     memo: '', tech: '', repairDate: '', photos: [],
     status: 'wait', createdAt: now, updatedAt: now, doneAt: '',
-    happyCall: false, happyCallAt: '', happyCallBy: '',
+    happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '',
     shipped: false, shipDate: '', shippedAt: '',
     ...fields,
   };
@@ -232,7 +234,14 @@ function sortItems(list) {
 // 긴급 건은 맨 위로 (sort는 순서를 유지하므로 나머지 순서는 그대로)
 const urgentFirst = list => list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
 // 수리 완료 → [해피콜 완료]를 눌러야 출고로 넘어감
-const shipWaiting = () => state.items.filter(it => it.status === 'done' && it.happyCall && !it.shipped);
+// 유상은 해피콜 → 입금 확인까지 돼야 출고 가능
+const needsPay = it => it.costType === 'paid' && !it.paid;
+const afterHappy = it => it.status === 'done' && it.happyCall && !it.shipped;
+const shipWaiting = () => state.items.filter(it => afterHappy(it) && !needsPay(it));
+const payWaiting = () => state.items.filter(it => afterHappy(it) && needsPay(it));
+const PAY_LATE = 5;   // 입금 대기 며칠째부터 빨갛게
+const daysAgo = iso => { if (!iso) return 0; const a = new Date(iso); a.setHours(0, 0, 0, 0); const b = new Date(); b.setHours(0, 0, 0, 0); return Math.max(0, Math.round((b - a) / 864e5)); };
+const payWaitText = it => { const d = daysAgo(it.happyCallAt); return d ? `입금 대기 ${d}일째` : '입금 대기 · 오늘'; };
 const stageLabel = it => (it.shipped ? '출고 완료' : STAGES[stage(it)].label);
 
 function updateCounts() {
@@ -465,7 +474,10 @@ function itemCard(it, act = 'open') {
   const urgent = it.urgent && !it.shipped;
   const badge = (urgent ? `<span class="badge tone-urgent">🚨 긴급</span>` : '')
     + (st === 'done' && res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : `<span class="badge tone-${STAGES[st].tone}">${STAGES[st].label}</span>`)
-    + (it.shipped ? `<span class="badge tone-gray">📦 출고</span>` : st === 'done' && it.happyCall ? `<span class="badge tone-accent">📞 해피콜 완료</span>` : '');
+    + (it.shipped ? `<span class="badge tone-gray">📦 출고</span>`
+      : st === 'done' && it.happyCall && needsPay(it) ? `<span class="badge ${daysAgo(it.happyCallAt) >= PAY_LATE ? 'tone-urgent' : 'tone-warn'}">💳 ${payWaitText(it)}</span>`
+      : st === 'done' && it.happyCall && it.costType === 'paid' ? `<span class="badge tone-accent">💳 입금 확인</span>`
+      : st === 'done' && it.happyCall ? `<span class="badge tone-accent">📞 해피콜 완료</span>` : '');
   const meta = it.shipped
     ? `<span>${shortDate(it.shipDate)} 출고${it.costType ? ' · ' + (it.costType === 'paid' ? '유상' : '무상') : ''}</span>`
     : st === 'done'
@@ -1012,12 +1024,12 @@ async function renderReport(id, isNew) {
       ${isNew ? `<div class="banner ${hold ? 'warn' : 'good'}">${hold ? '⏳ <b>부품 대기</b>로 저장했어요.<br><small>부품이 오면 “수리 대기”에서 다시 열어 결과를 바꿔 주세요.</small>' : '✓ <b>저장했어요!</b>'}</div>` : ''}
       ${unfinished ? `<div class="banner warn">아직 <b>작성 완료</b>를 누르지 않은 기록이에요.</div>` : ''}
       ${it.status === 'done' && !it.shipped ? (it.happyCall
-          ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}${it.costType ? ` · 수리비 <b>${costName(it)}</b>` : ''}<br><small>출고 탭으로 넘어갔어요.</small></div>
+          ? `<div class="banner good">📞 <b>해피콜 완료</b> · ${fmtWhen(it.happyCallAt)}${it.costType ? ` · 수리비 <b>${costName(it)}</b>` : ''}<br><small>${needsPay(it) ? '입금이 확인되면 출고할 수 있어요. 출고 탭 <b>입금 대기</b>에 있어요.' : '출고 탭으로 넘어갔어요.'}</small></div>
              <button class="btn btn-ghost btn-block" data-act="happy-undo" data-id="${it.id}">해피콜 완료 취소</button>`
           : `<section class="card happy-card" id="sec-cost">
                <div class="label">수리비 <em class="req">필수</em></div>
                <div class="seg" id="cost-seg">${costSeg(it)}</div>
-               <button class="btn btn-happy btn-xl btn-block" data-act="happy" data-id="${it.id}">📞 해피콜 완료<small>누르면 출고로 넘어가요</small></button>
+               <button class="btn btn-happy btn-xl btn-block" data-act="happy" data-id="${it.id}">📞 해피콜 완료<small>무상은 바로 출고로, 유상은 입금 대기로 넘어가요</small></button>
              </section>`) : ''}
       ${reportHTML(it, urls)}
       <div class="report-actions no-print">
@@ -1326,7 +1338,7 @@ async function exportExcel() {
   list = sortItems(list);
   const extraKeys = [...new Set(list.flatMap(it => Object.keys(it.extra || {})))];
   const headers = ['입고 묶음', '순번', ...extraKeys, '긴급', '고객명', '연락처', '모델명', '접수 증상', '진행 상태',
-    '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '중고 부품', '수리 횟수', '고객 과실', '수리일', '담당 기사', '메모', '사진 수', '해피콜', '출고일', '유/무상'];
+    '시리얼 번호', '제조년월', '입고 부속품', '처리 결과', '고장 원인', '수리 내용', '상세 내용', '교체 부품', '중고 부품', '수리 횟수', '고객 과실', '수리일', '담당 기사', '메모', '사진 수', '해피콜', '출고일', '유/무상', '입금 확인일'];
   const rows = list.map(it => [
     batchOf(it.batchId)?.label || '', it.seq || '',
     ...extraKeys.map(k => it.extra?.[k] || ''),
@@ -1344,6 +1356,7 @@ async function exportExcel() {
     it.happyCall ? (it.happyCallAt || '').slice(0, 10) : '',
     it.shipped ? it.shipDate : '',
     it.costType === 'free' ? '무상' : it.costType === 'paid' ? '유상' : '',
+    it.paid ? (it.paidAt || '').slice(0, 10) : '',
   ]);
   try {
     toast('엑셀 파일을 만드는 중이에요…');
@@ -1488,13 +1501,15 @@ function renderMore() {
 // ───────────────────────── 출고 ─────────────────────────
 function renderShipList() {
   setTitle('출고');
+  if (!['today', 'pay', 'done'].includes(state.shipChip)) state.shipChip = 'today';
   $('#view').innerHTML = `
     <div class="list-tools">
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="이름 · 연락처 · 모델" value="${esc(state.query)}" autocomplete="off" enterkeyhint="search">
+        <input id="q" type="search" placeholder="송장 이름 · 연락처 4자리 · 모델" value="${esc(state.query)}" autocomplete="off" enterkeyhint="search">
         <button class="search-clear" data-act="clear-q" aria-label="지우기" ${state.query ? '' : 'hidden'}>✕</button>
       </div>
+      <div class="ship-tabs" id="ship-tabs"></div>
     </div>
     <div id="cards" class="cards"></div>`;
   const q = $('#q');
@@ -1504,15 +1519,40 @@ function renderShipList() {
 
 function renderShipCards() {
   const qq = state.query.trim();
-  const wait = urgentFirst(shipWaiting().filter(it => matches(it, qq)).sort((a, b) => (a.doneAt || '').localeCompare(b.doneAt || '')));
-  const done = state.items.filter(it => it.shipped && matches(it, qq)).sort((a, b) => (b.shippedAt || '').localeCompare(a.shippedAt || '')).slice(0, 200);
-  let html = `<h3 class="group-title">출고 기다리는 제품 <b>${wait.length}</b>건</h3>`;
-  html += wait.length ? wait.map(it => itemCard(it, 'open-ship')).join('') : `<div class="empty">${qq ? `“${esc(qq)}”에 맞는 제품이 없어요.` : '출고할 제품이 없어요. 수리 완료에서 <b>해피콜 완료</b>를 누르면 여기에 나와요.'}</div>`;
-  let last = null;
-  done.forEach(it => {
-    if (it.shipDate !== last) { last = it.shipDate; html += `<h3 class="group-title">${korDate(it.shipDate)} 출고 <b>${done.filter(x => x.shipDate === last).length}</b>건</h3>`; }
-    html += itemCard(it, 'open-ship');
-  });
+  const t = today();
+  const ready = urgentFirst(shipWaiting().sort((a, b) => (a.doneAt || '').localeCompare(b.doneAt || '')));
+  const pay = urgentFirst(payWaiting().sort((a, b) => (a.happyCallAt || '').localeCompare(b.happyCallAt || '')));
+  const shipped = state.items.filter(it => it.shipped).sort((a, b) => (b.shippedAt || '').localeCompare(a.shippedAt || ''));
+  const doneToday = shipped.filter(it => it.shipDate === t);
+  const chip = state.shipChip;
+  const tabs = [['today', '오늘 출고', ready.length], ['pay', '입금 대기', pay.length], ['done', '출고 완료', doneToday.length]];
+  const lateN = pay.filter(it => daysAgo(it.happyCallAt) >= PAY_LATE).length;
+  $('#ship-tabs').innerHTML = tabs.map(([k, l, n]) =>
+    `<button class="${chip === k && !qq ? 'on' : ''}${k === 'pay' && lateN ? ' late' : ''}" data-act="ship-chip" data-k="${k}" aria-pressed="${chip === k}">${l}<b>${n}</b></button>`).join('');
+  const cards = list => list.map(it => itemCard(it, 'open-ship')).join('');
+  let html = '';
+  if (qq) {
+    // 검색할 때는 세 칸을 모두 찾아서 보여 줌 (지난 출고 포함)
+    const groups = [['오늘 출고', ready], ['입금 대기', pay], ['출고 완료', shipped]].map(([l, xs]) => [l, xs.filter(it => matches(it, qq)).slice(0, 200)]);
+    groups.forEach(([l, xs]) => { if (xs.length) html += `<h3 class="group-title">${l} <b>${xs.length}</b>건</h3>${cards(xs)}`; });
+    if (!html) html = `<div class="empty">“${esc(qq)}”에 맞는 제품이 없어요.</div>`;
+  } else if (chip === 'today') {
+    html = `<p class="ship-hint">무상은 해피콜이 끝나면, 유상은 입금이 확인되면 여기로 와요.<br>송장을 받으면 위 검색칸에 이름이나 연락처 4자리를 넣어 찾으세요.</p>`;
+    html += ready.length ? cards(ready) : `<div class="empty">오늘 출고할 제품이 없어요.</div>`;
+  } else if (chip === 'pay') {
+    html = `<p class="ship-hint">유상 수리만 여기 있어요. 제품을 눌러 <b>입금 확인</b>을 하면 오늘 출고로 넘어가요.${lateN ? `<br><b class="danger-text">${PAY_LATE}일 넘게 기다린 제품이 ${lateN}건 있어요.</b>` : ''}</p>`;
+    html += pay.length ? cards(pay) : `<div class="empty">입금을 기다리는 제품이 없어요.</div>`;
+  } else {
+    const list = state.shipAll ? shipped.slice(0, 200) : doneToday;
+    if (!state.shipAll) html += `<h3 class="group-title">오늘 출고 <b>${doneToday.length}</b>건</h3>`;
+    if (!list.length) html += `<div class="empty">아직 오늘 출고한 제품이 없어요.</div>`;
+    let last = null;
+    list.forEach(it => {
+      if (state.shipAll && it.shipDate !== last) { last = it.shipDate; html += `<h3 class="group-title">${korDate(it.shipDate)} 출고 <b>${list.filter(x => x.shipDate === last).length}</b>건</h3>`; }
+      html += itemCard(it, 'open-ship');
+    });
+    if (!state.shipAll && shipped.length > doneToday.length) html += `<button class="btn btn-ghost btn-lg btn-block" data-act="ship-more">지난 출고 보기<small>검색칸에서 이름으로 찾아도 돼요</small></button>`;
+  }
   $('#cards').innerHTML = html;
 }
 
@@ -1528,6 +1568,7 @@ function renderShip(id) {
     <div class="page">
       ${it.urgent && !it.shipped ? `<div class="banner bad">🚨 <b>긴급</b> 건이에요. 먼저 출고해 주세요.</div>` : ''}
       ${it.shipped ? `<div class="banner good">📦 <b>${korDate(it.shipDate)}</b>에 출고했어요.</div>` : ''}
+      ${!it.shipped && needsPay(it) ? `<div class="banner ${daysAgo(it.happyCallAt) >= PAY_LATE ? 'bad' : 'warn'}">💳 <b>유상 수리 · ${payWaitText(it)}</b><br><small>입금이 확인되면 아래 <b>입금 확인</b>을 눌러 주세요.</small></div>` : ''}
       <section class="card cust-card">
         <div class="cust-head">
           <div>
@@ -1541,7 +1582,7 @@ function renderShip(id) {
           <dt>처리 결과</dt><dd>${res ? `<span class="badge tone-${res.tone}">${res.label}</span>` : '-'}</dd>
           <dt>교체 부품</dt><dd>${parts || '없음'}</dd>
           ${usedParts ? `<dt>중고 부품</dt><dd>${usedParts}</dd>` : ''}
-          <dt>수리비</dt><dd>${costName(it) || '-'}</dd>
+          <dt>수리비</dt><dd>${costName(it) || '-'}${it.costType === 'paid' ? (it.paid ? ` · 💳 입금 확인 ${fmtWhen(it.paidAt)}${it.paidBy ? ' · ' + esc(it.paidBy) : ''}` : ' · 입금 전') : ''}</dd>
           <dt>수리</dt><dd>${korDate(it.repairDate)}${it.tech ? ' · ' + esc(it.tech) : ''}</dd>
         </dl>
       </section>
@@ -1551,8 +1592,11 @@ function renderShip(id) {
       </section>
       <a class="btn btn-ghost btn-lg btn-block" href="#/report/${it.id}">📄 수리 내역서 보기</a>
       ${it.shipped ? `<button class="btn btn-ghost btn-block danger-text" data-act="unship" data-id="${it.id}">출고 취소하기</button>` : ''}
+      ${!it.shipped && it.paid && it.costType === 'paid' ? `<button class="btn btn-ghost btn-block danger-text" data-act="pay-undo" data-id="${it.id}">입금 확인 취소하기</button>` : ''}
     </div>
-    ${it.shipped ? '' : `<div class="bottom-bar"><button class="btn btn-primary btn-xl btn-block" data-act="ship" data-id="${it.id}" ${it.happyCall ? '' : 'disabled'}>📦 출고 완료${it.happyCall ? '' : '<small>해피콜 완료 후에 할 수 있어요</small>'}</button></div>`}`;
+    ${it.shipped ? '' : it.happyCall && needsPay(it)
+      ? `<div class="bottom-bar"><button class="btn btn-happy btn-xl btn-block" data-act="pay" data-id="${it.id}">💳 입금 확인<small>확인하면 오늘 출고로 넘어가요</small></button></div>`
+      : `<div class="bottom-bar"><button class="btn btn-primary btn-xl btn-block" data-act="ship" data-id="${it.id}" ${it.happyCall ? '' : 'disabled'}>📦 출고 완료${it.happyCall ? '' : '<small>해피콜 완료 후에 할 수 있어요</small>'}</button></div>`}`;
   if (!it.shipped) {
     document.body.classList.add('with-bottom-bar');
     leaveHook = async () => document.body.classList.remove('with-bottom-bar');
@@ -1726,6 +1770,7 @@ const ACT = {
   import: ['📥 엑셀 올리기', 'info'], add: ['＋ 한 건 직접 입력', 'info'], edit: ['✏ 고침', ''],
   repair_done: ['🔧 수리 완료', 'good'], repair_hold: ['⏳ 부품 대기', 'warn'],
   happycall: ['📞 해피콜 완료', 'good'], happycall_undo: ['해피콜 완료 취소', 'warn'],
+  paid: ['💳 입금 확인', 'good'], paid_undo: ['입금 확인 취소', 'warn'],
   ship: ['📦 출고 완료', 'good'], ship_undo: ['출고 취소', 'warn'],
   delete: ['🗑 지움', 'bad'], delete_many: ['🗑 묶음 지움', 'bad'], edit_many: ['✏ 여러 건 고침', ''], batch_rename: ['묶음 이름 바꿈', ''],
   setting_hours: ['🕘 사용 시간 바꿈', 'warn'], setting_models: ['⚙ 모델 목록 바꿈', ''],
@@ -1740,7 +1785,7 @@ const ACT_FIELD = {
   serial: '시리얼', noSerial: '시리얼 없음', mfg: '제조년월', accessories: '입고 부속품', noAcc: '부속품 없음',
   result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품',
   repairCount: '수리 횟수', fault: '고객 과실', costType: '수리비', cost: '금액', memo: '메모', tech: '담당 기사', repairDate: '수리일',
-  photos: '사진', status: '진행 상태', happyCall: '해피콜', happyCallBy: '해피콜 한 사람', shipped: '출고', shipDate: '출고일',
+  photos: '사진', status: '진행 상태', happyCall: '해피콜', happyCallBy: '해피콜 한 사람', paid: '입금 확인', paidBy: '입금 확인한 사람', shipped: '출고', shipDate: '출고일',
   ini: '이니셜', role: '역할', perms: '권한', label: '묶음 이름',
 };
 const ACT_REASON = { unknown_ini: '없는 이니셜', blocked: '막힌 계정', locked: '잠겨 있는 동안 시도', wrong_pin: '비밀번호 틀림', closed: '사용 시간이 아님' };
@@ -2299,24 +2344,44 @@ const actions = {
       sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
       return;
     }
-    if (!await ask('해피콜을 끝냈나요?', { ok: '네, 해피콜 완료', sub: `<b>${esc(it.name)}</b> · ${esc(it.model)} · 수리비 <b>${costName(it)}</b><br>출고 탭으로 넘어가요.` })) return;
+    if (!await ask('해피콜을 끝냈나요?', { ok: '네, 해피콜 완료', sub: `<b>${esc(it.name)}</b> · ${esc(it.model)} · 수리비 <b>${costName(it)}</b><br>${it.costType === 'paid' ? '출고 탭 <b>입금 대기</b>로 넘어가요.' : '출고 탭으로 넘어가요.'}` })) return;
     Object.assign(it, { happyCall: true, happyCallAt: new Date().toISOString(), happyCallBy: Settings.data.tech });
     await saveItem(it);
-    toast('📞 해피콜 완료 · 출고로 넘어갔어요', 'ok');
+    toast(it.costType === 'paid' ? '📞 해피콜 완료 · 입금 대기로 넘어갔어요' : '📞 해피콜 완료 · 출고로 넘어갔어요', 'ok');
     route();
   },
   'happy-undo': async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
     if (!it || it.shipped || !await ask('해피콜 완료를 취소할까요?', { ok: '취소하기', danger: true, sub: '출고 탭에서 빠지고 수리 완료에만 남아요.' })) return;
-    Object.assign(it, { happyCall: false, happyCallAt: '', happyCallBy: '' });
+    Object.assign(it, { happyCall: false, happyCallAt: '', happyCallBy: '', paid: false, paidAt: '', paidBy: '' });
     await saveItem(it);
     toast('해피콜 완료를 취소했어요');
+    route();
+  },
+  'ship-chip': el => { state.shipChip = el.dataset.k; state.shipAll = false; renderShipList(); },
+  'ship-more': () => { state.shipAll = true; renderShipCards(); },
+  pay: async el => {
+    const it = state.items.find(x => x.id === el.dataset.id);
+    if (!it || !afterHappy(it) || !needsPay(it)) return;
+    if (!await ask('입금을 확인했나요?', { ok: '네, 입금 확인', sub: `<b>${esc(it.name)}</b> · ${esc(it.model)} · 수리비 <b>유상</b><br>확인하면 바로 <b>오늘 출고</b>로 넘어가요.` })) return;
+    Object.assign(it, { paid: true, paidAt: new Date().toISOString(), paidBy: Settings.data.tech });
+    await saveItem(it);
+    toast('💳 입금 확인 · 오늘 출고로 넘어갔어요', 'ok');
+    location.replace('#/ship');
+  },
+  'pay-undo': async el => {
+    const it = state.items.find(x => x.id === el.dataset.id);
+    if (!it || it.shipped || !it.paid || !await ask('입금 확인을 취소할까요?', { ok: '취소하기', danger: true, sub: '다시 <b>입금 대기</b>로 돌아가요.' })) return;
+    Object.assign(it, { paid: false, paidAt: '', paidBy: '' });
+    await saveItem(it);
+    toast('입금 확인을 취소했어요');
     route();
   },
   ship: async el => {
     const it = state.items.find(x => x.id === el.dataset.id);
     if (!it) return;
     if (!it.happyCall) return toast('먼저 수리 완료에서 해피콜 완료를 눌러 주세요', 'bad');
+    if (needsPay(it)) return toast('유상 수리는 입금 확인을 먼저 해 주세요', 'bad');
     Object.assign(it, { shipped: true, shipDate: today(), shippedAt: new Date().toISOString() });
     await saveItem(it);
     toast(`📦 ${it.name || ''} 출고했어요`, 'ok');
@@ -2639,7 +2704,7 @@ Cloud.on('conflict', ({ id, by, lost }) => {
   if (!fresh) return;
   const show = () => {
   if (lost.length) {
-    const names = { serial: '시리얼', noSerial: '시리얼', mfg: '제조년월', accessories: '부속품', noAcc: '부속품', result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품', repairCount: '수리 횟수', fault: '고객 과실', photos: '사진', memo: '메모', status: '진행 상태', costType: '수리비', happyCall: '해피콜', shipped: '출고' };
+    const names = { serial: '시리얼', noSerial: '시리얼', mfg: '제조년월', accessories: '부속품', noAcc: '부속품', result: '처리 결과', causes: '고장 원인', actions: '수리 내용', actionNote: '상세 내용', parts: '교체 부품', repairCount: '수리 횟수', fault: '고객 과실', photos: '사진', memo: '메모', status: '진행 상태', costType: '수리비', happyCall: '해피콜', paid: '입금 확인', shipped: '출고' };
     const list = [...new Set(lost.map(k => names[k] || k))].join(', ');
     tell(`${esc(by || '다른 분')}님이 같은 칸을 먼저 고쳤어요`, `<b>${esc(list)}</b> 칸은 ${esc(by || '다른 분')}님 내용으로 바뀌었어요. 다른 칸은 내 내용과 합쳤어요.`);
   } else toast(`${by || '다른 분'}님 수정 내용과 합쳤어요`);
