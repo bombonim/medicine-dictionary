@@ -1263,7 +1263,7 @@ function renderImport() {
   setBack('#/in', '취소');
   const { prep } = pi;
   const map = pi.map || (pi.map = { ...prep.map });
-  const rows = Excel.toItems(prep, map);
+  const rows = Excel.toItems(prep, map).map(r => ({ ...r, name: maskName(r.name) }));   // 엑셀 이름도 가운데를 가려서 저장
   const existing = new Set(state.items.map(dupKey));
   const fresh = rows.filter(r => !existing.has(dupKey(r)));
   const dup = rows.length - fresh.length;
