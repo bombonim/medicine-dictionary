@@ -10,6 +10,9 @@ on:
       - 'vet-phone/app/**'
       - '.github/workflows/build-vet-phone-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -55,3 +58,12 @@ jobs:
         with:
           name: vet-phone-apk
           path: vet-phone/app/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish APK download link (no login needed)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk vet-phone.apk
+          gh release view vet-phone-app >/dev/null 2>&1 || gh release create vet-phone-app --target "$GITHUB_SHA" --title "전화응대 도우미 APK" --notes "폰에서 vet-phone.apk 를 눌러 받은 뒤 설치하세요."
+          gh release upload vet-phone-app vet-phone.apk --clobber
