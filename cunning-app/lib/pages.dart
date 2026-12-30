@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'backup_page.dart';
+import 'format.dart';
 import 'server.dart';
 import 'store.dart';
 
@@ -421,7 +423,7 @@ class FolderPage extends StatelessWidget {
                             : 0;
                         final sub = n.isFolder
                             ? '$count개'
-                            : n.body.trim().split('\n').first;
+                            : (plainLines(n.body).firstOrNull ?? '');
                         return ListTile(
                           key: ValueKey(n.id),
                           leading: NodeMark(n),
@@ -520,7 +522,8 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
   late bool _editing = widget.memo == null;
   late final _title = TextEditingController(text: _memo?.title);
   late final _alias = TextEditingController(text: _memo?.alias);
-  late final _body = TextEditingController(text: _memo?.body);
+  late final _body = FormattedController(text: _memo?.body);
+  final _bodyFocus = FocusNode();
   late List<String> _photos = [...?_memo?.photos];
   Timer? _timer;
   Future<void> _saving = Future.value();
@@ -539,6 +542,7 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
     _title.dispose();
     _alias.dispose();
     _body.dispose();
+    _bodyFocus.dispose();
     super.dispose();
   }
 
@@ -593,9 +597,15 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
 
   String _titleOr(String title, String body) {
     if (title.isNotEmpty) return title;
-    final first = body.trim().split('\n').first;
+    final first = plainLines(body).firstOrNull ?? '';
     if (first.isEmpty) return '제목 없음';
     return first.length > 30 ? first.substring(0, 30) : first;
+  }
+
+  void _format(LineKind kind) {
+    _body.value = applyKind(_body.value, kind);
+    _bodyFocus.requestFocus();
+    _changed();
   }
 
   Future<void> _done() async {
@@ -738,9 +748,11 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
                 onSelected: (a) => switch (a) {
                   'move' => moveNode(context, widget.store, _memo!),
                   'share' => shareBackup(context, widget.store, root: _memo),
+                  'copy' => Clipboard.setData(ClipboardData(text: _body.text)),
                   _ => _delete(),
                 },
                 itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'copy', child: Text('내용 복사')),
                   PopupMenuItem(value: 'move', child: Text('옮기기')),
                   PopupMenuItem(value: 'share', child: Text('파일로 공유')),
                   PopupMenuItem(value: 'delete', child: Text('지우기')),
@@ -763,6 +775,7 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
                 children: _editing ? _editor() : _reader(theme),
               ),
             ),
+            if (_editing) FormatBar(onPick: _format),
           ],
         ),
       );
@@ -780,11 +793,7 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
         ),
       ),
     const SizedBox(height: 16),
-    if (_body.text.isNotEmpty)
-      SelectableText(
-        _body.text,
-        style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-      ),
+    if (_body.text.isNotEmpty) FormattedBody(_body.text),
     if (_photos.isNotEmpty) ...[
       const SizedBox(height: 16),
       _photoGrid(editing: false),
@@ -814,6 +823,8 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
     TextField(
       key: const Key('body'),
       controller: _body,
+      focusNode: _bodyFocus,
+      inputFormatters: const [ListContinuer()],
       onChanged: (_) => _changed(),
       minLines: 8,
       maxLines: null,

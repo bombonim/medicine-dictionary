@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import 'format.dart';
+
 const trashDays = 30;
 final photoNamePattern = RegExp(r'^[0-9a-f]{64}\.jpg$');
 
@@ -291,7 +293,7 @@ class Store extends ChangeNotifier {
   }
 
   static String _snippet(Node n, List<String> words) {
-    final lines = n.body.split('\n').where((l) => l.trim().isNotEmpty);
+    final lines = plainLines(n.body);
     if (lines.isEmpty) return '';
     final line = lines.firstWhere(
       (l) => words.any(_norm(l).contains),

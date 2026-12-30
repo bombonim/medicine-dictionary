@@ -209,4 +209,56 @@ void main() {
     await settle(t);
     expect(find.byType(PhotoPage), findsOneWidget);
   });
+
+  testWidgets('서식 버튼으로 쓰고, 보기 화면에 서식대로 나온다', (t) async {
+    await start(t);
+    await t.tap(find.text('메모'));
+    await settle(t);
+    t.view.viewInsets = const FakeViewPadding(bottom: 930);
+    await t.enterText(find.byKey(const Key('title')), '수술도구 준비');
+    await t.tap(find.text('소제목'));
+    await settle(t);
+    final body = find.byKey(const Key('body'));
+    TextEditingController c() => t.widget<TextField>(body).controller!;
+    Future<void> type(String s) async {
+      final x = c().value;
+      final at = x.selection.baseOffset;
+      t.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: x.text.replaceRange(at, at, s),
+          selection: TextSelection.collapsed(offset: at + s.length),
+        ),
+      );
+      await t.pump();
+    }
+
+    await type('사용 전');
+    await type('\n');
+    await t.tap(find.text('항목'));
+    await t.pump();
+    await type('멸균 확인');
+    await type('\n');
+    await t.tap(find.text('세부내용'));
+    await t.pump();
+    await type('포장 날짜 보기');
+    await type('\n');
+    await type('인디케이터 색 확인');
+    await t.tap(find.text('구분선'));
+    await t.pump();
+    await type('끝나면 세척');
+    await settle(t);
+    await shot(t, 'format_edit');
+    expect(
+      c().text,
+      '■ 사용 전\n• 멸균 확인\n   – 포장 날짜 보기\n   – 인디케이터 색 확인\n──────────\n끝나면 세척',
+    );
+    t.view.resetViewInsets();
+    await t.tap(find.text('완료'));
+    await settle(t);
+    expect(find.text('포장 날짜 보기'), findsOneWidget);
+    expect(find.byType(Divider), findsOneWidget);
+    await shot(t, 'format_view');
+    expect(s.search('인디케이터').single.snippet, '인디케이터 색 확인');
+    await t.pump(const Duration(seconds: 1));
+  });
 }

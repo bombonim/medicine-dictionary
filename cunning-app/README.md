@@ -9,6 +9,7 @@
 ## 구조
 
 - `lib/store.dart` 저장, 검색, 휴지통, 합치기
+- `lib/format.dart` 메모 서식 (소제목, 항목, 세부내용, 구분선)
 - `lib/file_backup.dart` zip 백업
 - `lib/server.dart` 서버 백업과 자동 백업 판단
 - `lib/background.dart` 주기적 실행과 알림
