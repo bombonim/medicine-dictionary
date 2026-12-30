@@ -160,17 +160,16 @@ class _MedicineHomeState extends State<MedicineHome> {
     if (_busy || _loading) return;
     setState(() => _busy = true);
     try {
-      final picked = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['json'],
-        allowMultiple: false,
-        withData: true,
       );
-      if (!mounted || picked == null || picked.files.isEmpty) return;
-      final file = picked.files.single;
-      if (file.size > 5 * 1024 * 1024) throw const FormatException('백업 파일이 너무 커.');
-      if (file.bytes == null) throw const FormatException('파일을 읽을 수 없어.');
-      final decoded = jsonDecode(utf8.decode(file.bytes!));
+      if (!mounted || file == null) return;
+      final size = await file.length();
+      if (size != null && size > 5 * 1024 * 1024) throw const FormatException('백업 파일이 너무 커.');
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) throw const FormatException('백업 파일이 너무 커.');
+      final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map<String, dynamic> ||
           decoded['format'] != 'medicine_dictionary_backup' ||
           decoded['version'] != 1 ||
