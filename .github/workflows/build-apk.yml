@@ -31,7 +31,7 @@ jobs:
             rsvg-convert -w "$size" -h "$size" assets/app_icon.svg -o "generated_app/android/app/src/main/res/mipmap-$density/ic_launcher.png"
           done
           cd generated_app
-          flutter pub add shared_preferences file_picker share_plus cross_file
+          flutter pub add shared_preferences 'file_picker:^13.6.3' 'share_plus:^13.3.1'
       - name: Build APK
         run: |
           cd generated_app
