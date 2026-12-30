@@ -20,8 +20,10 @@ jobs:
           cache: true
       - name: Create app and generate capsule icon
         run: |
-          flutter create --platforms android --project-name medicine_dictionary --org com.medicine.dictionary generated_app
+          flutter create --platforms android --project-name medicine_dictionary_v2 --org com.medicine.dictionary generated_app
           cp lib/main.dart generated_app/lib/main.dart
+          # Use a new Android applicationId so the original app and its local data remain untouched.
+          sed -i 's/android:label="medicine_dictionary_v2"/android:label="약물 검색 사전 v2"/' generated_app/android/app/src/main/AndroidManifest.xml
           sudo apt-get update -qq
           sudo apt-get install -y librsvg2-bin
           for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
