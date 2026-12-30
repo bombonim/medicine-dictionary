@@ -143,7 +143,8 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     }
     await _nav.currentState!.push(
       MaterialPageRoute<void>(
-        builder: (_) => MemoPage(store: widget.store, server: widget.server, memo: n),
+        builder: (_) =>
+            MemoPage(store: widget.store, server: widget.server, memo: n),
       ),
     );
     // 메모를 보고 뒤로 오면 검색 결과로 돌아온다.
@@ -178,37 +179,43 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
         body: Column(
           children: [
             Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeBottom: true,
-                child: Stack(
-                  children: [
-                    Navigator(
-                      key: _nav,
-                      onGenerateRoute: (_) => MaterialPageRoute<void>(
-                        builder: (_) =>
-                            FolderPage(store: widget.store, server: widget.server),
-                      ),
-                    ),
-                    if (_showResults)
-                      Positioned.fill(
-                        child: SearchResults(
-                          store: widget.store,
-                          query: _query.text,
-                          onOpen: _openHit,
-                          onOpenFolder: (n) {
-                            _focus.unfocus();
-                            setState(() => _showResults = false);
-                            openFolder(
-                              _nav.currentState!,
-                              widget.store,
-                              widget.server,
-                              n,
-                            );
-                          },
+              // 이 Scaffold 안쪽의 context를 써야 한다. 바깥 context에는 키보드 높이가
+              // 남아 있어서 안쪽 화면이 키보드만큼 한 번 더 줄어든다.
+              child: Builder(
+                builder: (context) => MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: Stack(
+                    children: [
+                      Navigator(
+                        key: _nav,
+                        onGenerateRoute: (_) => MaterialPageRoute<void>(
+                          builder: (_) => FolderPage(
+                            store: widget.store,
+                            server: widget.server,
+                          ),
                         ),
                       ),
-                  ],
+                      if (_showResults)
+                        Positioned.fill(
+                          child: SearchResults(
+                            store: widget.store,
+                            query: _query.text,
+                            onOpen: _openHit,
+                            onOpenFolder: (n) {
+                              _focus.unfocus();
+                              setState(() => _showResults = false);
+                              openFolder(
+                                _nav.currentState!,
+                                widget.store,
+                                widget.server,
+                                n,
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -294,12 +301,7 @@ class SearchResults extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          n.isFolder ? Icons.folder : Icons.notes,
-                          color: n.isFolder
-                              ? theme.colorScheme.tertiary
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
+                        NodeMark(n),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(
@@ -311,7 +313,9 @@ class SearchResults extends StatelessWidget {
                                     ? null
                                     : () => onOpenFolder(parent),
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
                                   child: Text(
                                     store.pathText(n),
                                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -332,6 +336,10 @@ class SearchResults extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (n.photos.isNotEmpty) ...[
+                          const SizedBox(width: 12),
+                          PhotoThumb(store: store, node: n),
+                        ],
                       ],
                     ),
                   ),

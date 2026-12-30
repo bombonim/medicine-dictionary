@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cunning_paper/main.dart';
+import 'package:cunning_paper/pages.dart';
 import 'package:cunning_paper/server.dart';
 import 'package:cunning_paper/store.dart';
 import 'package:flutter/services.dart';
@@ -137,5 +138,75 @@ void main() {
     await t.enterText(find.byKey(const Key('search')), 'pl');
     await settle(t);
     await shot(t, 'large');
+  });
+
+  testWidgets('키보드가 올라와도 입력칸이 보인다', (t) async {
+    await start(t);
+    await t.tap(find.text('메모'));
+    await settle(t);
+    // 삼성 키보드처럼 화면의 40%를 가린다.
+    t.view.viewInsets = const FakeViewPadding(bottom: 930);
+    t.view.padding = const FakeViewPadding(top: 90);
+    await settle(t);
+    final searchTop = t.getRect(find.byKey(const Key('search'))).top;
+    expect(t.getRect(find.byKey(const Key('search'))).bottom, lessThanOrEqualTo(760 - 310));
+    for (final k in ['title', 'alias']) {
+      final r = t.getRect(find.byKey(Key(k)));
+      expect(r.top, greaterThan(80), reason: k);
+      expect(r.bottom, lessThan(searchTop), reason: k);
+    }
+    await t.enterText(find.byKey(const Key('title')), '에디슨');
+    await shot(t, 'keyboard');
+    // 긴 내용을 쓸 때도 커서가 있는 줄이 검색창 위에 있어야 한다.
+    await t.showKeyboard(find.byKey(const Key('body')));
+    await t.enterText(
+      find.byKey(const Key('body')),
+      List.generate(30, (i) => '줄 $i').join('\n'),
+    );
+    await settle(t);
+    final editable = t.state<EditableTextState>(
+      find.descendant(
+        of: find.byKey(const Key('body')),
+        matching: find.byType(EditableText),
+      ),
+    );
+    final render = editable.renderEditable;
+    final caret = render.localToGlobal(
+      render.getLocalRectForCaret(editable.textEditingValue.selection.extent).bottomLeft,
+    );
+    expect(caret.dy, lessThan(searchTop));
+    expect(caret.dy, greaterThan(80));
+    await shot(t, 'keyboard_long');
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+  });
+
+  testWidgets('사진이 있는 메모는 목록과 검색에 미리보기가 나온다', (t) async {
+    await start(t);
+    await t.runAsync(() async {
+      n['pl']!.photos = [
+        await s.addPhoto(picture()),
+        await s.addPhoto(picture(300, 300, 200)),
+      ];
+      await s.save(n['pl']!);
+    });
+    await t.tap(find.text('혈액검사'));
+    await settle(t);
+    await t.tap(find.text('Catalyst One'));
+    await settle(t);
+    expect(find.byType(PhotoThumb), findsOneWidget);
+    await shot(t, 'thumb_list');
+    await t.enterText(find.byKey(const Key('search')), 'pl');
+    await settle(t);
+    expect(
+      find.descendant(of: find.byType(SearchResults), matching: find.byType(PhotoThumb)),
+      findsOneWidget,
+    );
+    await shot(t, 'thumb_search');
+    await t.tap(find.text('PL').last);
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('사진 1 크게 보기'));
+    await settle(t);
+    expect(find.byType(PhotoPage), findsOneWidget);
   });
 }

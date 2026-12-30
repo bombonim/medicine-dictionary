@@ -195,6 +195,71 @@ Future<bool> trashWithUndo(BuildContext context, Store store, Node n) async {
   return true;
 }
 
+/// 목록 맨 앞의 표시. 카테고리는 폴더, 메모는 점 하나.
+class NodeMark extends StatelessWidget {
+  const NodeMark(this.node, {super.key});
+  final Node node;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: 24,
+      child: node.isFolder
+          ? Icon(Icons.folder, color: scheme.tertiary)
+          : Icon(Icons.circle, size: 8, color: scheme.onSurfaceVariant),
+    );
+  }
+}
+
+/// 메모의 첫 사진 미리보기. 여러 장이면 장수를 함께 보여준다.
+class PhotoThumb extends StatelessWidget {
+  const PhotoThumb({super.key, required this.store, required this.node});
+  final Store store;
+  final Node node;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '사진 ${node.photos.length}장',
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox.square(
+        dimension: 52,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.file(
+              store.photoFile(node.photos.first),
+              fit: BoxFit.cover,
+              cacheWidth: 240,
+              errorBuilder: (_, _, _) =>
+                  const Icon(Icons.broken_image_outlined),
+            ),
+            if (node.photos.length > 1)
+              Align(
+                alignment: Alignment.bottomRight,
+                child: Container(
+                  color: Colors.black54,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      '${node.photos.length}',
+                      textScaler: TextScaler.noScaling,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class Breadcrumbs extends StatelessWidget {
   const Breadcrumbs({
     super.key,
@@ -359,12 +424,7 @@ class FolderPage extends StatelessWidget {
                             : n.body.trim().split('\n').first;
                         return ListTile(
                           key: ValueKey(n.id),
-                          leading: Icon(
-                            n.isFolder ? Icons.folder : Icons.notes,
-                            color: n.isFolder
-                                ? scheme.tertiary
-                                : scheme.onSurfaceVariant,
-                          ),
+                          leading: NodeMark(n),
                           title: Text(n.title),
                           subtitle: sub.isEmpty
                               ? null
@@ -374,25 +434,32 @@ class FolderPage extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                           onTap: () => _open(context, n),
-                          trailing: PopupMenuButton<String>(
-                            tooltip: '${n.title} 메뉴',
-                            onSelected: (a) => _menu(context, n, a),
-                            itemBuilder: (_) => [
-                              const PopupMenuItem(
-                                value: 'rename',
-                                child: Text('이름 바꾸기'),
-                              ),
-                              const PopupMenuItem(
-                                value: 'move',
-                                child: Text('옮기기'),
-                              ),
-                              const PopupMenuItem(
-                                value: 'share',
-                                child: Text('파일로 공유'),
-                              ),
-                              const PopupMenuItem(
-                                value: 'delete',
-                                child: Text('지우기'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (n.photos.isNotEmpty)
+                                PhotoThumb(store: store, node: n),
+                              PopupMenuButton<String>(
+                                tooltip: '${n.title} 메뉴',
+                                onSelected: (a) => _menu(context, n, a),
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                    value: 'rename',
+                                    child: Text('이름 바꾸기'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'move',
+                                    child: Text('옮기기'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'share',
+                                    child: Text('파일로 공유'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('지우기'),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
