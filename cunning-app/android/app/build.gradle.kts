@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.bombonim.cunning_paper"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // flutter_local_notifications 가 요구
     ndkVersion = flutter.ndkVersion
 
     // 늘 같은 키로 서명해야 새 버전을 기존 앱 위에 설치할 수 있다. 키 파일은 빌드할 때만 놓인다.
