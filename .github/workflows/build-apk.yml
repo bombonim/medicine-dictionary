@@ -1,45 +1,48 @@
-
 name: Build Android APK
-
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
-
-      - name: Create Android project
+          cache: true
+      - name: Create app and generate capsule icon
         run: |
-          flutter create --platforms=android --project-name medicine_dictionary --org com.medicine.dictionary .
-
-      - name: Install dependencies
-        run: |
-          flutter pub add shared_preferences
-          flutter pub get
-
+          flutter create --platforms android --project-name medicine_dictionary --org com.medicine.dictionary generated_app
+          cp lib/main.dart generated_app/lib/main.dart
+          mkdir -p generated_app/assets
+          sudo apt-get update -qq
+          sudo apt-get install -y librsvg2-bin
+          rsvg-convert -w 512 -h 512 assets/app_icon.svg -o generated_app/assets/app_icon.png
+          cd generated_app
+          flutter pub add shared_preferences file_picker share_plus cross_file
+          flutter pub add --dev flutter_launcher_icons
+          cat > flutter_launcher_icons.yaml <<'CONFIG'
+          flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: assets/app_icon.png
+          CONFIG
+          dart run flutter_launcher_icons
       - name: Build APK
-        run: flutter build apk --release
-
+        run: |
+          cd generated_app
+          flutter build apk --release
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: medicine-dictionary-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: generated_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
