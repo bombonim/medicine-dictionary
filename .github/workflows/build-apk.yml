@@ -22,20 +22,16 @@ jobs:
         run: |
           flutter create --platforms android --project-name medicine_dictionary --org com.medicine.dictionary generated_app
           cp lib/main.dart generated_app/lib/main.dart
-          mkdir -p generated_app/assets
           sudo apt-get update -qq
           sudo apt-get install -y librsvg2-bin
-          rsvg-convert -w 512 -h 512 assets/app_icon.svg -o generated_app/assets/app_icon.png
+          for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+            density="${spec%%:*}"
+            size="${spec##*:}"
+            mkdir -p "generated_app/android/app/src/main/res/mipmap-$density"
+            rsvg-convert -w "$size" -h "$size" assets/app_icon.svg -o "generated_app/android/app/src/main/res/mipmap-$density/ic_launcher.png"
+          done
           cd generated_app
           flutter pub add shared_preferences file_picker share_plus cross_file
-          flutter pub add --dev flutter_launcher_icons
-          cat > flutter_launcher_icons.yaml <<'CONFIG'
-          flutter_launcher_icons:
-            android: true
-            ios: false
-            image_path: assets/app_icon.png
-          CONFIG
-          dart run flutter_launcher_icons
       - name: Build APK
         run: |
           cd generated_app
