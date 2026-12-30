@@ -1,4 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:cross_file/cross_file.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -120,6 +125,102 @@ class _MedicineHomeState extends State<MedicineHome> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+
+  Future<void> _exportBackup() async {
+    if (_busy || _loading) return;
+    setState(() => _busy = true);
+    try {
+      final now = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      final filename = 'medicine_backup_${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}.json';
+      final payload = {
+        'format': 'medicine_dictionary_backup',
+        'version': 1,
+        'exportedAt': now.toIso8601String(),
+        'medicines': _medicines.map((item) => item.toJson()).toList(),
+      };
+      final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)));
+      final result = await SharePlus.instance.share(ShareParams(
+        title: '약물 검색 사전 백업',
+        files: [XFile.fromData(bytes, mimeType: 'application/json')],
+        fileNameOverrides: [filename],
+      ));
+      if (mounted && result.status == ShareResultStatus.dismissed) {
+        _notice('백업 공유가 취소됐어.');
+      }
+    } catch (_) {
+      if (mounted) _notice('백업 파일을 내보내지 못했어.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    if (_busy || _loading) return;
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        allowMultiple: false,
+        withData: true,
+      );
+      if (!mounted || picked == null || picked.files.isEmpty) return;
+      final file = picked.files.single;
+      if (file.size > 5 * 1024 * 1024) throw const FormatException('백업 파일이 너무 커.');
+      if (file.bytes == null) throw const FormatException('파일을 읽을 수 없어.');
+      final decoded = jsonDecode(utf8.decode(file.bytes!));
+      if (decoded is! Map<String, dynamic> ||
+          decoded['format'] != 'medicine_dictionary_backup' ||
+          decoded['version'] != 1 ||
+          decoded['medicines'] is! List) {
+        throw const FormatException('지원하지 않는 백업 형식이야.');
+      }
+      final rawItems = decoded['medicines'] as List;
+      if (rawItems.length > 10000) throw const FormatException('약물 항목이 너무 많아.');
+      final restored = <Medicine>[];
+      final seenIds = <String>{};
+      final seenIngredients = <String>{};
+      for (final raw in rawItems) {
+        if (raw is! Map<String, dynamic>) throw const FormatException('약물 항목이 올바르지 않아.');
+        for (final field in ['id', 'ingredient', 'category', 'comment']) {
+          if (raw[field] is! String) throw const FormatException('약물 항목의 필드가 올바르지 않아.');
+        }
+        final item = Medicine.fromJson(raw);
+        if (item.id.trim().isEmpty || item.ingredient.trim().isEmpty || item.category.trim().isEmpty ||
+            item.id.length > 200 || item.ingredient.length > 300 || item.category.length > 300 || item.comment.length > 10000 ||
+            !seenIds.add(item.id) || !seenIngredients.add(item.ingredient.trim().toLowerCase())) {
+          throw const FormatException('중복되거나 잘못된 약물 항목이 있어.');
+        }
+        restored.add(item);
+      }
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('백업 불러오기'),
+          content: Text('백업 파일에 약물 ${restored.length}개가 있어.\n\n현재 등록된 ${_medicines.length}개 약물이 모두 교체돼. 계속할까?\n\n기존 내용이 필요하면 먼저 백업을 내보내 줘.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('취소')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('교체해서 불러오기')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await _preferences.setString(_storageKey, jsonEncode(restored.map((item) => item.toJson()).toList()));
+      if (mounted) {
+        setState(() => _medicines = restored);
+        _notice('약물 ${restored.length}개를 불러왔어.');
+      }
+    } on FormatException catch (e) {
+      if (mounted) _notice('불러오기 실패: ${e.message}');
+    } catch (_) {
+      if (mounted) _notice('백업 파일을 불러오지 못했어. 올바른 JSON인지 확인해 줘.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _edit({Medicine? original}) async {
@@ -269,6 +370,20 @@ class _MedicineHomeState extends State<MedicineHome> {
       appBar: AppBar(
         title: const Text('약물 검색 사전'),
         backgroundColor: Theme.of(context).colorScheme.surface,
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: '백업 메뉴',
+            enabled: !_busy && !_loading,
+            onSelected: (value) {
+              if (value == 'export') _exportBackup();
+              if (value == 'import') _importBackup();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'export', child: ListTile(leading: Icon(Icons.file_upload_outlined), title: Text('백업 내보내기'))),
+              PopupMenuItem(value: 'import', child: ListTile(leading: Icon(Icons.file_download_outlined), title: Text('백업 불러오기'))),
+            ],
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: (_loading || _busy) ? null : () => _edit(),
