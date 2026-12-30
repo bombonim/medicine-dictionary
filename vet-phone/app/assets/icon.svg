@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#0f8b7d"/><g transform="translate(13,13) scale(.74)">
+  <!-- 전화기 (Material Icons 'call', Apache-2.0) -->
+  <g transform="translate(1,0) scale(3.45)" fill="#ffffff">
+    <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+  </g>
+  <!-- 알약 (캡슐) -->
+  <g transform="translate(73,73) rotate(-45)">
+    <rect x="-27" y="-11.5" width="54" height="23" rx="11.5" fill="#0b5f56"/>
+    <path d="M0 -9.5 H-15.5 a9.5 9.5 0 0 0 0 19 H0 Z" fill="#ffffff"/>
+    <path d="M0 -9.5 H15.5 a9.5 9.5 0 0 1 0 19 H0 Z" fill="#f2994a"/>
+    <rect x="-21" y="-6" width="10" height="3" rx="1.5" fill="#ffffff" opacity=".0"/>
+    <rect x="4" y="-6.5" width="12" height="3.2" rx="1.6" fill="#ffffff" opacity=".45"/>
+  </g>
+</g></svg>

@@ -43,6 +43,11 @@ jobs:
           flutter pub add webview_flutter webview_flutter_android url_launcher
           flutter pub get
 
+      - name: App icon (phone + pill)
+        run: |
+          flutter pub add dev:flutter_launcher_icons
+          dart run flutter_launcher_icons
+
       - name: Android settings (internet, app name)
         run: |
           M=android/app/src/main/AndroidManifest.xml
