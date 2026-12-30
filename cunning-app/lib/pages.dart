@@ -362,7 +362,7 @@ class FolderPage extends StatelessWidget {
                           leading: Icon(
                             n.isFolder ? Icons.folder : Icons.notes,
                             color: n.isFolder
-                                ? scheme.primary
+                                ? scheme.tertiary
                                 : scheme.onSurfaceVariant,
                           ),
                           title: Text(n.title),

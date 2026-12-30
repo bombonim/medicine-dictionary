@@ -34,13 +34,34 @@ class CunningApp extends StatelessWidget {
   final String? fontFamily;
   final bool autoCheck;
 
-  ThemeData _theme(Brightness b) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2F6B4F),
-      brightness: b,
-    ),
-    fontFamily: fontFamily,
-  );
+  /// 종이 같은 아이보리와 회갈색. 눈이 편하도록 채도와 대비를 낮췄다.
+  ThemeData _theme(Brightness b) {
+    final light = b == Brightness.light;
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6B6255),
+          brightness: b,
+          dynamicSchemeVariant: DynamicSchemeVariant.neutral,
+        ).copyWith(
+          primary: light ? const Color(0xFF5E5649) : const Color(0xFFD6CCBA),
+          onPrimary: light ? const Color(0xFFFFFDF8) : const Color(0xFF332E26),
+          // 카테고리 폴더
+          tertiary: light ? const Color(0xFFC2A24A) : const Color(0xFFD9BF73),
+          surface: light ? const Color(0xFFFAF7F0) : const Color(0xFF1F1D1A),
+          surfaceContainer: light
+              ? const Color(0xFFEFEAE0)
+              : const Color(0xFF2A2723),
+          onSurface: light ? const Color(0xFF37332D) : const Color(0xFFE6E0D6),
+          onSurfaceVariant: light
+              ? const Color(0xFF6B655B)
+              : const Color(0xFFB9B2A6),
+          outline: light ? const Color(0xFF9A9284) : const Color(0xFF7D766B),
+          outlineVariant: light
+              ? const Color(0xFFDDD6C9)
+              : const Color(0xFF45413A),
+        );
+    return ThemeData(colorScheme: scheme, fontFamily: fontFamily);
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -275,7 +296,9 @@ class SearchResults extends StatelessWidget {
                       children: [
                         Icon(
                           n.isFolder ? Icons.folder : Icons.notes,
-                          color: theme.colorScheme.primary,
+                          color: n.isFolder
+                              ? theme.colorScheme.tertiary
+                              : theme.colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 16),
                         Expanded(
