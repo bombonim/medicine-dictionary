@@ -564,8 +564,9 @@ class _MemoPageState extends State<MemoPage> with WidgetsBindingObserver {
       for (final f in files) {
         final name = await widget.store.addPhoto(await f.readAsBytes());
         if (!mounted) return;
-        if (!_photos.contains(name))
+        if (!_photos.contains(name)) {
           setState(() => _photos = [..._photos, name]);
+        }
         await _flush();
       }
     } catch (_) {
